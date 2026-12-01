@@ -372,6 +372,11 @@ const AgentDashboard = () => {
                               {new Date(order.createdAt).toLocaleDateString()}
                               {order.deliverySlot ? ` · ${order.deliverySlot}` : ''}
                             </p>
+                            {order.deliveryNotes && (
+                              <p className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                                Note: {order.deliveryNotes}
+                              </p>
+                            )}
                           </div>
                           <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
                             isMine

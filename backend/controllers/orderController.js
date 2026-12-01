@@ -26,13 +26,34 @@ const createHttpError = (statusCode, message) => {
   return error;
 };
 
+const formatDeliveryPreferenceNote = (deliveryDatePreference, deliverySlot) => {
+  const datePart = typeof deliveryDatePreference === 'string' && deliveryDatePreference.trim()
+    ? deliveryDatePreference.trim()
+    : 'Any time';
+  const slotPart = typeof deliverySlot === 'string' && deliverySlot.trim()
+    ? deliverySlot.trim()
+    : 'Any time';
+  return `Delivery Date: ${datePart} | Slot: ${slotPart}`;
+};
+
 // @desc    Create an Order
 // @route   POST /api/v1/orders
 // @access  Private (Vendor or Customer)
 exports.createOrder = async (req, res) => {
   let session;
   try {
-    const { customerId, products, bottlesDelivered, bottlesReturned, status, deliverySlot, deliveryAddress, saveToProfile } = req.body;
+    const {
+      customerId,
+      products,
+      bottlesDelivered,
+      bottlesReturned,
+      status,
+      deliverySlot,
+      deliveryDatePreference,
+      deliveryNotes,
+      deliveryAddress,
+      saveToProfile
+    } = req.body;
     const isVendor = req.user.role === 'vendor';
     const vendorId = isVendor ? req.user._id : req.body.vendorId;
     const resolvedCustomerId = isVendor ? customerId : req.user._id;
@@ -230,6 +251,15 @@ exports.createOrder = async (req, res) => {
         }
       }
 
+      const resolvedSlot = typeof deliverySlot === 'string' && deliverySlot.trim()
+        ? deliverySlot.trim()
+        : 'Any time';
+      const resolvedNote = typeof deliveryNotes === 'string' && deliveryNotes.trim()
+        ? deliveryNotes.trim()
+        : (deliveryDatePreference !== undefined || deliverySlot !== undefined || !isVendor)
+          ? formatDeliveryPreferenceNote(deliveryDatePreference, resolvedSlot)
+          : '';
+
       order = new Order({
         vendorId,
         customerId: resolvedCustomerId,
@@ -239,7 +269,8 @@ exports.createOrder = async (req, res) => {
         bottlesDelivered: finalDelivered,
         bottlesReturned: finalReturned,
         status: orderStatus,
-        deliverySlot: deliverySlot || '',
+        deliverySlot: resolvedSlot,
+        deliveryNotes: resolvedNote,
         deliveryAddress: finalDeliveryAddress,
         deliveryDate: orderStatus === 'delivered' ? new Date() : null
       });
@@ -367,10 +398,10 @@ const releasePendingOrder = async (order, relation, session) => {
 exports.updateCustomerPendingOrder = async (req, res) => {
   let session;
   try {
-    const { products, bottlesReturned, deliverySlot } = req.body || {};
-    const allowedFields = new Set(['products', 'bottlesReturned', 'deliverySlot']);
+    const { products, bottlesReturned, deliverySlot, deliveryDatePreference } = req.body || {};
+    const allowedFields = new Set(['products', 'bottlesReturned', 'deliverySlot', 'deliveryDatePreference']);
     if (Object.keys(req.body || {}).some((key) => !allowedFields.has(key))) {
-      return res.status(400).json({ success: false, message: 'Only products, returned jars, and delivery slot can be edited' });
+      return res.status(400).json({ success: false, message: 'Only products, returned jars, delivery date, and delivery slot can be edited' });
     }
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ success: false, message: 'Invalid order ID' });
@@ -381,9 +412,11 @@ exports.updateCustomerPendingOrder = async (req, res) => {
         new Set(products.map((item) => item.productId.toString())).size !== products.length) {
       return res.status(400).json({ success: false, message: 'Choose at least one valid product with a positive whole-number quantity' });
     }
-    if (!Number.isInteger(Number(bottlesReturned)) || Number(bottlesReturned) < 0 ||
-        typeof deliverySlot !== 'string' || !deliverySlot.trim()) {
-      return res.status(400).json({ success: false, message: 'Return jar count or delivery slot is invalid' });
+    const resolvedSlot = typeof deliverySlot === 'string' && deliverySlot.trim()
+      ? deliverySlot.trim()
+      : 'Any time';
+    if (!Number.isInteger(Number(bottlesReturned)) || Number(bottlesReturned) < 0) {
+      return res.status(400).json({ success: false, message: 'Return jar count is invalid' });
     }
 
     session = await mongoose.startSession();
@@ -491,7 +524,8 @@ exports.updateCustomerPendingOrder = async (req, res) => {
       relation.hasOrderedReturnable = hasOtherReturnable || hasReturnableProduct;
       order.products = updatedProducts;
       order.bottlesReturned = updatedReturned;
-      order.deliverySlot = deliverySlot.trim();
+      order.deliverySlot = resolvedSlot;
+      order.deliveryNotes = formatDeliveryPreferenceNote(deliveryDatePreference, resolvedSlot);
       order.securityDepositCharged = updatedDeposit;
       order.totalAmount = updatedProducts.reduce(
         (sum, item) => sum + item.price * item.quantity,
@@ -917,6 +951,7 @@ exports.getPayments = async (req, res) => {
     let paymentQuery = Payment.find(query)
       .populate('customerId', 'name phone address')
       .populate('vendorId', 'name phone')
+      .populate('collectedByAgentId', 'name phone')
       .sort({ paymentDate: -1, _id: -1 });
     let pageInfo;
     if (pagination) {

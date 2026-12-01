@@ -116,7 +116,8 @@ const CustomerDashboard = () => {
   const [requestProd, setRequestProd] = useState(null);
   const [requestQty, setRequestQty] = useState(1);
   const [requestReturnedJars, setRequestReturnedJars] = useState(0);
-  const [requestSlot, setRequestSlot] = useState('');
+  const [requestSlot, setRequestSlot] = useState('Any time');
+  const [requestDeliveryDate, setRequestDeliveryDate] = useState('Any time');
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [requestAddress, setRequestAddress] = useState('');
   const [isCustomAddress, setIsCustomAddress] = useState(false);
@@ -124,7 +125,8 @@ const CustomerDashboard = () => {
   const [editingOrder, setEditingOrder] = useState(null);
   const [editOrderProducts, setEditOrderProducts] = useState([]);
   const [editReturnedJars, setEditReturnedJars] = useState(0);
-  const [editDeliverySlot, setEditDeliverySlot] = useState('');
+  const [editDeliverySlot, setEditDeliverySlot] = useState('Any time');
+  const [editDeliveryDate, setEditDeliveryDate] = useState('Any time');
   const [editOrderError, setEditOrderError] = useState('');
   const [editOrderLoading, setEditOrderLoading] = useState(false);
   const [pendingOrderActionId, setPendingOrderActionId] = useState('');
@@ -328,7 +330,8 @@ const CustomerDashboard = () => {
           products: [{ productId: requestProd._id, quantity: Number(requestQty) }],
           bottlesReturned: Number(requestReturnedJars || 0),
           status: 'pending',
-          deliverySlot: requestSlot,
+          deliverySlot: requestSlot || 'Any time',
+          deliveryDatePreference: requestDeliveryDate || 'Any time',
           deliveryAddress: requestAddress.trim(),
           saveToProfile: isCustomAddress && saveToProfile
         })
@@ -336,7 +339,7 @@ const CustomerDashboard = () => {
       if (res.success) {
         setSuccess(`Request for ${requestProd.name} (×${requestQty}) placed!`);
         setShowRequestModal(false);
-        setRequestProd(null); setRequestQty(1); setRequestReturnedJars(0); setRequestSlot('');
+        setRequestProd(null); setRequestQty(1); setRequestReturnedJars(0); setRequestSlot('Any time'); setRequestDeliveryDate('Any time');
         setRequestAddress(''); setIsCustomAddress(false); setSaveToProfile(false);
         fetchVendorDetails(selectedVendorId);
         if (isCustomAddress && saveToProfile) await refreshUser();
@@ -352,7 +355,11 @@ const CustomerDashboard = () => {
       quantity: Number(item.requestedQuantity ?? item.quantity)
     })));
     setEditReturnedJars(Number(order.bottlesReturned || 0));
-    setEditDeliverySlot(order.deliverySlot || deliverySlotOptions[0] || '');
+    setEditDeliverySlot(order.deliverySlot || 'Any time');
+    const dateMatch = typeof order.deliveryNotes === 'string'
+      ? /Delivery Date:\s*([^|]+)/i.exec(order.deliveryNotes)
+      : null;
+    setEditDeliveryDate(dateMatch ? dateMatch[1].trim() : 'Any time');
     setEditingOrder(order);
   };
 
@@ -375,7 +382,8 @@ const CustomerDashboard = () => {
             quantity: Number(quantity)
           })),
           bottlesReturned: Number(editReturnedJars),
-          deliverySlot: editDeliverySlot
+          deliverySlot: editDeliverySlot || 'Any time',
+          deliveryDatePreference: editDeliveryDate || 'Any time'
         })
       });
       if (!result.success) {
@@ -481,9 +489,28 @@ const CustomerDashboard = () => {
     return product && product.isReturnable !== false ? sum + Number(item.quantity || 0) : sum;
   }, 0);
   const maxEditReturnedJars = Number(vendorDetails?.bottlesOutstanding || 0) + editReturnableQuantity;
-  const deliverySlotOptions = vendorDetails?.vendor?.deliverySlots?.length > 0
-    ? vendorDetails.vendor.deliverySlots
-    : ['Morning (8 AM – 12 PM)', 'Afternoon (12 PM – 4 PM)', 'Evening (4 PM – 8 PM)'];
+  const deliverySlotOptions = [
+    'Any time',
+    ...(vendorDetails?.vendor?.deliverySlots?.length > 0
+      ? vendorDetails.vendor.deliverySlots
+      : ['Morning (8 AM – 12 PM)', 'Afternoon (12 PM – 4 PM)', 'Evening (4 PM – 8 PM)']
+    ).filter((slot) => slot.toLowerCase() !== 'any time')
+  ];
+
+  const getDeliveryDateOptions = () => {
+    const fmt = (offsetDays) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    };
+    return [
+      { value: 'Any time', label: 'Any time (Default)' },
+      { value: `Today (${fmt(0)})`, label: `Today (${fmt(0)})` },
+      { value: `Tomorrow (${fmt(1)})`, label: `Tomorrow (${fmt(1)})` },
+      { value: `Day after tomorrow (${fmt(2)})`, label: `Day after tomorrow (${fmt(2)})` }
+    ];
+  };
+  const deliveryDateOptions = getDeliveryDateOptions();
 
   const navItems = [
     { id: 'shop',     icon: <ShoppingBag size={17} />,  label: 'Order Water',     show: vendors.length > 0 },
@@ -1038,10 +1065,8 @@ const CustomerDashboard = () => {
                             onClick={() => {
                               setRequestProd(prod);
                               setRequestQty(1);
-                              const slots = vendorDetails?.vendor?.deliverySlots?.length > 0
-                                ? vendorDetails.vendor.deliverySlots
-                                : ['Morning (8 AM – 12 PM)', 'Afternoon (12 PM – 4 PM)', 'Evening (4 PM – 8 PM)'];
-                              setRequestSlot(slots[0] || '');
+                              setRequestSlot('Any time');
+                              setRequestDeliveryDate('Any time');
                               if (user?.address) { setRequestAddress(user.address); setIsCustomAddress(false); }
                               else if (user?.addresses?.length > 0) { setRequestAddress(user.addresses[0]); setIsCustomAddress(false); }
                               else { setRequestAddress(''); setIsCustomAddress(true); }
@@ -1139,6 +1164,11 @@ const CustomerDashboard = () => {
                               <span className="sm:hidden text-[10px]">{ord.deliverySlot}</span>
                             )}
                           </div>
+                          {ord.deliveryNotes && (
+                            <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 text-[11px] font-medium text-amber-300">
+                              Note: {ord.deliveryNotes}
+                            </div>
+                          )}
                         </div>
                         {ord.status === 'pending' && (
                           <div className="flex sm:flex-col gap-2 sm:justify-center sm:pl-2">
@@ -1275,15 +1305,27 @@ const CustomerDashboard = () => {
             </div>
           )}
 
-          <div>
-            <label className={labelCls}>Preferred Delivery Slot</label>
-            <select value={requestSlot} onChange={e => setRequestSlot(e.target.value)} required className={inputCls + ' cursor-pointer'}>
-              {(vendorDetails?.vendor?.deliverySlots?.length > 0
-                ? vendorDetails.vendor.deliverySlots
-                : ['Morning (8 AM – 12 PM)', 'Afternoon (12 PM – 4 PM)', 'Evening (4 PM – 8 PM)']
-              ).map((slot, i) => <option key={i} value={slot}>{slot}</option>)}
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Delivery Date (Order Note)</label>
+              <select value={requestDeliveryDate} onChange={e => setRequestDeliveryDate(e.target.value)} className={inputCls + ' cursor-pointer'}>
+                {deliveryDateOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Preferred Delivery Slot (Order Note)</label>
+              <select value={requestSlot} onChange={e => setRequestSlot(e.target.value)} className={inputCls + ' cursor-pointer'}>
+                {deliverySlotOptions.map((slot, i) => (
+                  <option key={i} value={slot}>{slot === 'Any time' ? 'Any time (Default)' : slot}</option>
+                ))}
+              </select>
+            </div>
           </div>
+          <p className="-mt-2 text-[11px] text-slate-500">
+            Both selections are saved as an order note for the vendor and delivery agent.
+          </p>
 
           <div>
             <label className={labelCls}>Delivery Address</label>
@@ -1470,19 +1512,36 @@ const CustomerDashboard = () => {
             </span>
           </div>
 
-          <div>
-            <label className={labelCls}>Preferred Delivery Slot</label>
-            <select
-              required
-              value={editDeliverySlot}
-              onChange={(event) => setEditDeliverySlot(event.target.value)}
-              className={inputCls + ' cursor-pointer'}
-            >
-              {!deliverySlotOptions.includes(editDeliverySlot) && editDeliverySlot && (
-                <option value={editDeliverySlot}>{editDeliverySlot}</option>
-              )}
-              {deliverySlotOptions.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>Delivery Date (Order Note)</label>
+              <select
+                value={editDeliveryDate}
+                onChange={(event) => setEditDeliveryDate(event.target.value)}
+                className={inputCls + ' cursor-pointer'}
+              >
+                {!deliveryDateOptions.some((opt) => opt.value === editDeliveryDate) && editDeliveryDate && (
+                  <option value={editDeliveryDate}>{editDeliveryDate}</option>
+                )}
+                {deliveryDateOptions.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+              </select>
+            </div>
+
+            <div>
+              <label className={labelCls}>Preferred Delivery Slot (Order Note)</label>
+              <select
+                value={editDeliverySlot}
+                onChange={(event) => setEditDeliverySlot(event.target.value)}
+                className={inputCls + ' cursor-pointer'}
+              >
+                {!deliverySlotOptions.includes(editDeliverySlot) && editDeliverySlot && (
+                  <option value={editDeliverySlot}>{editDeliverySlot}</option>
+                )}
+                {deliverySlotOptions.map((slot) => (
+                  <option key={slot} value={slot}>{slot === 'Any time' ? 'Any time (Default)' : slot}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="flex gap-3">

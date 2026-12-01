@@ -65,6 +65,9 @@ const VendorDashboard = () => {
   // Form modals
   const [showProductModal, setShowProductModal] = useState(false);
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
+  const [selectedPurchaseBill, setSelectedPurchaseBill] = useState(null);
+  const [showPurchaseReportModal, setShowPurchaseReportModal] = useState(false);
+  const [reportDate, setReportDate] = useState(() => getDateInputValue());
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -2226,10 +2229,10 @@ const VendorDashboard = () => {
                         <td className="p-4 text-amber-400 font-medium">Rs. {prod.purchasePrice || 0}</td>
                         <td className="p-4 font-bold text-emerald-400">Rs. {prod.price}</td>
                         <td className="p-4">
-                          <span className="font-semibold text-sky-400">
+                          <span className="font-semibold text-red-400">
                             Rs. {(Number(prod.price || 0) - Number(prod.purchasePrice || 0)).toFixed(0)}
                           </span>
-                          <span className="ml-1 text-xs text-slate-400">
+                          <span className="ml-1 text-xs text-red-300/80">
                             ({prod.price > 0 ? (((Number(prod.price) - Number(prod.purchasePrice || 0)) / Number(prod.price)) * 100).toFixed(0) : 0}%)
                           </span>
                         </td>
@@ -2434,25 +2437,35 @@ const VendorDashboard = () => {
                 </h1>
                 <p className="text-xs md:text-sm text-slate-400 mt-1">Record supplier purchase bills, inward shipment batches, and track procurement spending.</p>
               </div>
-              <button
-                onClick={() => {
-                  setError('');
-                  setSuccess('');
-                  setPurchaseProdId(products[0]?._id || '');
-                  setPurchaseQty('');
-                  setPurchaseSupplier('');
-                  setPurchaseUnitCost('');
-                  setPurchaseTotalAmount('');
-                  setPurchaseInvoice('');
-                  setPurchaseNotes('');
-                  setPurchaseDate(new Date().toISOString().split('T')[0]);
-                  setShowPurchaseModal(true);
-                }}
-                className="flex items-center justify-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-semibold cursor-pointer transition-colors self-start sm:self-center shadow-md shadow-sky-950/30"
-              >
-                <Plus size={16} />
-                + Record New Purchase
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
+                <button
+                  type="button"
+                  onClick={() => setShowPurchaseReportModal(true)}
+                  className="flex items-center justify-center gap-2 px-4 py-2 bg-marine-card hover:bg-marine-800 border border-sky-500/30 text-sky-300 rounded-lg text-sm font-semibold cursor-pointer transition-colors"
+                >
+                  <FileText size={16} />
+                  Stock &amp; Purchase Report
+                </button>
+                <button
+                  onClick={() => {
+                    setError('');
+                    setSuccess('');
+                    setPurchaseProdId(products[0]?._id || '');
+                    setPurchaseQty('');
+                    setPurchaseSupplier('');
+                    setPurchaseUnitCost('');
+                    setPurchaseTotalAmount('');
+                    setPurchaseInvoice('');
+                    setPurchaseNotes('');
+                    setPurchaseDate(new Date().toISOString().split('T')[0]);
+                    setShowPurchaseModal(true);
+                  }}
+                  className="flex items-center justify-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-semibold cursor-pointer transition-colors shadow-md shadow-sky-950/30"
+                >
+                  <Plus size={16} />
+                  + Record New Purchase
+                </button>
+              </div>
             </div>
 
             {/* Purchases Stats */}
@@ -2497,12 +2510,20 @@ const VendorDashboard = () => {
                   </thead>
                   <tbody className="divide-y divide-marine-800/40 text-sm">
                     {purchases.map((pur) => (
-                      <tr key={pur._id} className="hover:bg-marine-card/30 transition-colors">
+                      <tr
+                        key={pur._id}
+                        onClick={() => setSelectedPurchaseBill(pur)}
+                        title="Click to view purchase bill"
+                        className="hover:bg-marine-card/40 transition-colors cursor-pointer group"
+                      >
                         <td className="p-4 text-slate-300 font-mono text-xs">
                           {pur.purchaseDate ? new Date(pur.purchaseDate).toLocaleDateString('en-IN') : 'N/A'}
                         </td>
                         <td className="p-4 font-mono font-semibold text-sky-400 text-xs">
-                          {pur.invoiceNumber || '—'}
+                          <span className="inline-flex items-center gap-1.5 group-hover:underline">
+                            <FileText size={13} className="text-sky-400/70 group-hover:text-sky-300 shrink-0" />
+                            {pur.invoiceNumber || `PUR-${String(pur._id || '').slice(-6).toUpperCase()}`}
+                          </span>
                         </td>
                         <td className="p-4 font-semibold text-white">{pur.productName}</td>
                         <td className="p-4 font-bold text-emerald-400">+{pur.quantity} units</td>
@@ -2510,7 +2531,7 @@ const VendorDashboard = () => {
                         <td className="p-4 font-medium text-slate-300">Rs. {pur.unitCost || 0}</td>
                         <td className="p-4 font-bold text-white">Rs. {Number(pur.totalAmount || 0).toLocaleString('en-IN')}</td>
                         <td className="p-4 text-xs text-slate-400 max-w-[150px] truncate" title={pur.notes}>
-                          {pur.notes || '—'}
+                          {pur.notes || 'â€”'}
                         </td>
                       </tr>
                     ))}
@@ -2671,7 +2692,7 @@ const VendorDashboard = () => {
                 <div className="mt-3 text-[11px] text-slate-400 flex items-center justify-between border-t border-marine-800/60 pt-2.5">
                   <span>Gross Profit:</span>
                   <span className={`font-bold ${(profitLossData?.summary?.totalGrossProfit || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    Sales − COGS
+                    Sales âˆ’ COGS
                   </span>
                 </div>
               </div>
@@ -2710,7 +2731,7 @@ const VendorDashboard = () => {
                   </div>
                 </div>
                 <div className="mt-3 text-[11px] text-slate-400 border-t border-marine-800/60 pt-2.5">
-                  Gross profit − expenses
+                  Gross profit âˆ’ expenses
                 </div>
               </div>
 
@@ -2950,6 +2971,137 @@ const VendorDashboard = () => {
               </div>
             </div>
 
+            {/* Today's Collection & Agent-Wise Breakdown Cards */}
+            {(() => {
+              const todayStr = getDateInputValue();
+              const todayPayments = payments.filter((p) => {
+                if (p.status === 'cancelled' || p.status === 'refunded') return false;
+                if (!p.paymentDate) return false;
+                return getDateInputValue(new Date(p.paymentDate)) === todayStr;
+              });
+
+              const todayTotal = todayPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const todayCash = todayPayments
+                .filter((p) => p.paymentMethod === 'cash')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const todayOnline = todayPayments
+                .filter((p) => p.paymentMethod === 'online')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+              const adminTodayPayments = todayPayments.filter((p) => !p.collectedByAgentId);
+              const adminTodayCash = adminTodayPayments
+                .filter((p) => p.paymentMethod === 'cash')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const adminTodayOnline = adminTodayPayments
+                .filter((p) => p.paymentMethod === 'online')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const adminTodayTotal = adminTodayPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+              return (
+                <div className="space-y-4">
+                  {/* Overall Today Collection Card */}
+                  <div className="glass-panel p-5 rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/30 via-marine-card to-sky-950/20">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block">
+                          Today&apos;s Total Collection ({new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})
+                        </span>
+                        <div className="text-3xl font-black text-white mt-1 font-mono">
+                          Rs. {todayTotal.toLocaleString('en-IN')}
+                        </div>
+                        <span className="text-xs text-slate-400 mt-1 block">
+                          {todayPayments.length} transaction{todayPayments.length === 1 ? '' : 's'} collected today
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 sm:min-w-[260px]">
+                        <div className="rounded-xl bg-marine-950/70 border border-marine-800 px-3.5 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">Cash Today</span>
+                          <span className="text-lg font-extrabold text-white font-mono">
+                            Rs. {todayCash.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="rounded-xl bg-marine-950/70 border border-marine-800 px-3.5 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 block">Online Today</span>
+                          <span className="text-lg font-extrabold text-white font-mono">
+                            Rs. {todayOnline.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Agent-Wise Today Collection Cards (1 card per agent + Admin Direct) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {agents.map((agent) => {
+                      const agentToday = todayPayments.filter(
+                        (p) => (p.collectedByAgentId?._id || p.collectedByAgentId) === agent._id
+                      );
+                      const cashAmt = agentToday
+                        .filter((p) => p.paymentMethod === 'cash')
+                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                      const onlineAmt = agentToday
+                        .filter((p) => p.paymentMethod === 'online')
+                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                      const totalAmt = agentToday.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+                      return (
+                        <div
+                          key={agent._id}
+                          className="glass-panel p-4 rounded-2xl border border-marine-800 hover:border-sky-500/30 transition-colors flex flex-col justify-between gap-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-bold text-white truncate" title={agent.name}>
+                                {agent.name}
+                              </h3>
+                              <p className="text-[11px] text-slate-400 font-mono">{agent.phone}</p>
+                            </div>
+                            <span className="text-sm font-extrabold text-emerald-400 font-mono shrink-0">
+                              Rs. {totalAmt.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                              <span className="text-[10px] font-semibold uppercase text-amber-400 block">Cash</span>
+                              <span className="font-bold text-white font-mono">Rs. {cashAmt.toLocaleString('en-IN')}</span>
+                            </div>
+                            <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                              <span className="text-[10px] font-semibold uppercase text-sky-400 block">Online</span>
+                              <span className="font-bold text-white font-mono">Rs. {onlineAmt.toLocaleString('en-IN')}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {adminTodayTotal > 0 && (
+                      <div className="glass-panel p-4 rounded-2xl border border-emerald-500/20 flex flex-col justify-between gap-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-bold text-emerald-300 truncate">Admin / Direct</h3>
+                            <p className="text-[11px] text-slate-400">Vendor &amp; Portal Online</p>
+                          </div>
+                          <span className="text-sm font-extrabold text-emerald-400 font-mono shrink-0">
+                            Rs. {adminTodayTotal.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                            <span className="text-[10px] font-semibold uppercase text-amber-400 block">Cash</span>
+                            <span className="font-bold text-white font-mono">Rs. {adminTodayCash.toLocaleString('en-IN')}</span>
+                          </div>
+                          <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                            <span className="text-[10px] font-semibold uppercase text-sky-400 block">Online</span>
+                            <span className="font-bold text-white font-mono">Rs. {adminTodayOnline.toLocaleString('en-IN')}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="glass-panel rounded-2xl border border-marine-800">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[800px]">
@@ -3077,7 +3229,7 @@ const VendorDashboard = () => {
                 </button>
                 <div>
                   <h1 className="text-xl md:text-2xl font-bold text-white">{selectedCustForRecords.name}</h1>
-                  <p className="text-xs md:text-sm text-slate-400 mt-0.5">{selectedCustForRecords.phone} {selectedCustForRecords.address ? `• ${selectedCustForRecords.address}` : ''}</p>
+                  <p className="text-xs md:text-sm text-slate-400 mt-0.5">{selectedCustForRecords.phone} {selectedCustForRecords.address ? `â€¢ ${selectedCustForRecords.address}` : ''}</p>
                 </div>
               </div>
               <button
@@ -3183,6 +3335,11 @@ const VendorDashboard = () => {
                                 {ord.deliverySlot && (
                                   <div className="text-[10px] text-sky-400 font-mono mt-0.5">{ord.deliverySlot}</div>
                                 )}
+                                {ord.deliveryNotes && (
+                                  <div className="text-[10px] text-amber-300 mt-0.5" title="Order Note">
+                                    Note: {ord.deliveryNotes}
+                                  </div>
+                                )}
                               </td>
                               <td className="p-3.5 text-slate-200">
                                 {ord.products.map((p) => {
@@ -3279,7 +3436,7 @@ const VendorDashboard = () => {
                           <tr className="bg-marine-card/50 text-slate-400 text-xs font-bold uppercase tracking-wider">
                             <th className="p-3.5">Transaction Date</th>
                             <th className="p-3.5">Mode</th>
-                            <th className="p-3.5">Reference Note</th>
+                            <th className="p-3.5">Agent Name</th>
                             <th className="p-3.5 text-emerald-400">Amount Received</th>
                           </tr>
                         </thead>
@@ -3292,8 +3449,18 @@ const VendorDashboard = () => {
                               <td className="p-3.5 text-slate-300 uppercase font-mono text-xs">
                                 {p.paymentMethod}
                               </td>
-                              <td className="p-3.5 text-slate-400 italic text-xs max-w-[200px] truncate" title={p.notes}>
-                                {p.notes || '—'}
+                              <td className="p-3.5 text-xs" title={p.notes || undefined}>
+                                {p.collectedByAgentId ? (
+                                  <span className="font-semibold text-sky-300">
+                                    {p.collectedByAgentId?.name ||
+                                      agents.find((a) => a._id === (p.collectedByAgentId?._id || p.collectedByAgentId))?.name ||
+                                      'Agent'}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold text-[11px]">
+                                    Admin
+                                  </span>
+                                )}
                               </td>
                               <td className="p-3.5 font-extrabold text-emerald-400">
                                 + Rs. {p.amount}
@@ -3387,6 +3554,137 @@ const VendorDashboard = () => {
               </button>
             </div>
 
+            {/* Today's Collection & Agent-Wise Breakdown Cards */}
+            {(() => {
+              const todayStr = getDateInputValue();
+              const todayPayments = payments.filter((p) => {
+                if (p.status === 'cancelled' || p.status === 'refunded') return false;
+                if (!p.paymentDate) return false;
+                return getDateInputValue(new Date(p.paymentDate)) === todayStr;
+              });
+
+              const todayTotal = todayPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const todayCash = todayPayments
+                .filter((p) => p.paymentMethod === 'cash')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const todayOnline = todayPayments
+                .filter((p) => p.paymentMethod === 'online')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+              const adminTodayPayments = todayPayments.filter((p) => !p.collectedByAgentId);
+              const adminTodayCash = adminTodayPayments
+                .filter((p) => p.paymentMethod === 'cash')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const adminTodayOnline = adminTodayPayments
+                .filter((p) => p.paymentMethod === 'online')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const adminTodayTotal = adminTodayPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+              return (
+                <div className="space-y-4">
+                  {/* Overall Today Collection Card */}
+                  <div className="glass-panel p-5 rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/30 via-marine-card to-sky-950/20">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block">
+                          Today&apos;s Total Collection ({new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})
+                        </span>
+                        <div className="text-3xl font-black text-white mt-1 font-mono">
+                          Rs. {todayTotal.toLocaleString('en-IN')}
+                        </div>
+                        <span className="text-xs text-slate-400 mt-1 block">
+                          {todayPayments.length} transaction{todayPayments.length === 1 ? '' : 's'} collected today
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 sm:min-w-[260px]">
+                        <div className="rounded-xl bg-marine-950/70 border border-marine-800 px-3.5 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">Cash Today</span>
+                          <span className="text-lg font-extrabold text-white font-mono">
+                            Rs. {todayCash.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="rounded-xl bg-marine-950/70 border border-marine-800 px-3.5 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 block">Online Today</span>
+                          <span className="text-lg font-extrabold text-white font-mono">
+                            Rs. {todayOnline.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Agent-Wise Today Collection Cards (1 card per agent + Admin Direct) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {agents.map((agent) => {
+                      const agentToday = todayPayments.filter(
+                        (p) => (p.collectedByAgentId?._id || p.collectedByAgentId) === agent._id
+                      );
+                      const cashAmt = agentToday
+                        .filter((p) => p.paymentMethod === 'cash')
+                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                      const onlineAmt = agentToday
+                        .filter((p) => p.paymentMethod === 'online')
+                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                      const totalAmt = agentToday.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+                      return (
+                        <div
+                          key={agent._id}
+                          className="glass-panel p-4 rounded-2xl border border-marine-800 hover:border-sky-500/30 transition-colors flex flex-col justify-between gap-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-bold text-white truncate" title={agent.name}>
+                                {agent.name}
+                              </h3>
+                              <p className="text-[11px] text-slate-400 font-mono">{agent.phone}</p>
+                            </div>
+                            <span className="text-sm font-extrabold text-emerald-400 font-mono shrink-0">
+                              Rs. {totalAmt.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                              <span className="text-[10px] font-semibold uppercase text-amber-400 block">Cash</span>
+                              <span className="font-bold text-white font-mono">Rs. {cashAmt.toLocaleString('en-IN')}</span>
+                            </div>
+                            <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                              <span className="text-[10px] font-semibold uppercase text-sky-400 block">Online</span>
+                              <span className="font-bold text-white font-mono">Rs. {onlineAmt.toLocaleString('en-IN')}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {adminTodayTotal > 0 && (
+                      <div className="glass-panel p-4 rounded-2xl border border-emerald-500/20 flex flex-col justify-between gap-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-bold text-emerald-300 truncate">Admin / Direct</h3>
+                            <p className="text-[11px] text-slate-400">Vendor &amp; Portal Online</p>
+                          </div>
+                          <span className="text-sm font-extrabold text-emerald-400 font-mono shrink-0">
+                            Rs. {adminTodayTotal.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                            <span className="text-[10px] font-semibold uppercase text-amber-400 block">Cash</span>
+                            <span className="font-bold text-white font-mono">Rs. {adminTodayCash.toLocaleString('en-IN')}</span>
+                          </div>
+                          <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                            <span className="text-[10px] font-semibold uppercase text-sky-400 block">Online</span>
+                            <span className="font-bold text-white font-mono">Rs. {adminTodayOnline.toLocaleString('en-IN')}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="glass-panel rounded-2xl border border-marine-800">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[820px]">
@@ -3410,6 +3708,11 @@ const VendorDashboard = () => {
                           {ord.deliverySlot && (
                             <div className="text-[10px] text-sky-400 font-mono mt-0.5" title="Requested Delivery Slot">
                               {ord.deliverySlot}
+                            </div>
+                          )}
+                          {ord.deliveryNotes && (
+                            <div className="text-[10px] text-amber-300 mt-0.5" title="Order Note">
+                              Note: {ord.deliveryNotes}
                             </div>
                           )}
                         </td>
@@ -3454,7 +3757,7 @@ const VendorDashboard = () => {
                             </select>
                           ) : (
                             <span className="text-xs text-slate-300">
-                              {ord.deliveryAgentId?.name || '—'}
+                              {ord.deliveryAgentId?.name || 'â€”'}
                             </span>
                           )}
                         </td>
@@ -3514,7 +3817,7 @@ const VendorDashboard = () => {
                               Cancel Order
                             </button>
                           ) : (
-                            <span className="text-xs text-slate-500">—</span>
+                            <span className="text-xs text-slate-500">â€”</span>
                           )}
                         </td>
                       </tr>
@@ -3558,6 +3861,137 @@ const VendorDashboard = () => {
               </button>
             </div>
 
+            {/* Today's Collection & Agent-Wise Breakdown Cards */}
+            {(() => {
+              const todayStr = getDateInputValue();
+              const todayPayments = payments.filter((p) => {
+                if (p.status === 'cancelled' || p.status === 'refunded') return false;
+                if (!p.paymentDate) return false;
+                return getDateInputValue(new Date(p.paymentDate)) === todayStr;
+              });
+
+              const todayTotal = todayPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const todayCash = todayPayments
+                .filter((p) => p.paymentMethod === 'cash')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const todayOnline = todayPayments
+                .filter((p) => p.paymentMethod === 'online')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+              const adminTodayPayments = todayPayments.filter((p) => !p.collectedByAgentId);
+              const adminTodayCash = adminTodayPayments
+                .filter((p) => p.paymentMethod === 'cash')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const adminTodayOnline = adminTodayPayments
+                .filter((p) => p.paymentMethod === 'online')
+                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+              const adminTodayTotal = adminTodayPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+              return (
+                <div className="space-y-4">
+                  {/* Overall Today Collection Card */}
+                  <div className="glass-panel p-5 rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/30 via-marine-card to-sky-950/20">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block">
+                          Today&apos;s Total Collection ({new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})
+                        </span>
+                        <div className="text-3xl font-black text-white mt-1 font-mono">
+                          Rs. {todayTotal.toLocaleString('en-IN')}
+                        </div>
+                        <span className="text-xs text-slate-400 mt-1 block">
+                          {todayPayments.length} transaction{todayPayments.length === 1 ? '' : 's'} collected today
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 sm:min-w-[260px]">
+                        <div className="rounded-xl bg-marine-950/70 border border-marine-800 px-3.5 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">Cash Today</span>
+                          <span className="text-lg font-extrabold text-white font-mono">
+                            Rs. {todayCash.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="rounded-xl bg-marine-950/70 border border-marine-800 px-3.5 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 block">Online Today</span>
+                          <span className="text-lg font-extrabold text-white font-mono">
+                            Rs. {todayOnline.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Agent-Wise Today Collection Cards (1 card per agent + Admin Direct) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {agents.map((agent) => {
+                      const agentToday = todayPayments.filter(
+                        (p) => (p.collectedByAgentId?._id || p.collectedByAgentId) === agent._id
+                      );
+                      const cashAmt = agentToday
+                        .filter((p) => p.paymentMethod === 'cash')
+                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                      const onlineAmt = agentToday
+                        .filter((p) => p.paymentMethod === 'online')
+                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                      const totalAmt = agentToday.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+                      return (
+                        <div
+                          key={agent._id}
+                          className="glass-panel p-4 rounded-2xl border border-marine-800 hover:border-sky-500/30 transition-colors flex flex-col justify-between gap-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="text-sm font-bold text-white truncate" title={agent.name}>
+                                {agent.name}
+                              </h3>
+                              <p className="text-[11px] text-slate-400 font-mono">{agent.phone}</p>
+                            </div>
+                            <span className="text-sm font-extrabold text-emerald-400 font-mono shrink-0">
+                              Rs. {totalAmt.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                              <span className="text-[10px] font-semibold uppercase text-amber-400 block">Cash</span>
+                              <span className="font-bold text-white font-mono">Rs. {cashAmt.toLocaleString('en-IN')}</span>
+                            </div>
+                            <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                              <span className="text-[10px] font-semibold uppercase text-sky-400 block">Online</span>
+                              <span className="font-bold text-white font-mono">Rs. {onlineAmt.toLocaleString('en-IN')}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {adminTodayTotal > 0 && (
+                      <div className="glass-panel p-4 rounded-2xl border border-emerald-500/20 flex flex-col justify-between gap-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="text-sm font-bold text-emerald-300 truncate">Admin / Direct</h3>
+                            <p className="text-[11px] text-slate-400">Vendor &amp; Portal Online</p>
+                          </div>
+                          <span className="text-sm font-extrabold text-emerald-400 font-mono shrink-0">
+                            Rs. {adminTodayTotal.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                            <span className="text-[10px] font-semibold uppercase text-amber-400 block">Cash</span>
+                            <span className="font-bold text-white font-mono">Rs. {adminTodayCash.toLocaleString('en-IN')}</span>
+                          </div>
+                          <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
+                            <span className="text-[10px] font-semibold uppercase text-sky-400 block">Online</span>
+                            <span className="font-bold text-white font-mono">Rs. {adminTodayOnline.toLocaleString('en-IN')}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="glass-panel rounded-2xl border border-marine-800">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[600px]">
@@ -3566,7 +4000,7 @@ const VendorDashboard = () => {
                       <th className="p-4">Transaction Date</th>
                       <th className="p-4">Customer</th>
                       <th className="p-4">Mode</th>
-                      <th className="p-4">Reference Note</th>
+                      <th className="p-4">Agent Name</th>
                       <th className="p-4 text-emerald-400">Amount Received</th>
                     </tr>
                   </thead>
@@ -3583,8 +4017,18 @@ const VendorDashboard = () => {
                         <td className="p-4 text-slate-300 uppercase font-mono text-xs">
                           {p.paymentMethod}
                         </td>
-                        <td className="p-4 text-slate-400 italic text-xs max-w-[200px] truncate" title={p.notes}>
-                          {p.notes || '—'}
+                        <td className="p-4 text-xs" title={p.notes || undefined}>
+                          {p.collectedByAgentId ? (
+                            <span className="font-semibold text-sky-300">
+                              {p.collectedByAgentId?.name ||
+                                agents.find((a) => a._id === (p.collectedByAgentId?._id || p.collectedByAgentId))?.name ||
+                                'Agent'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold text-[11px]">
+                              Admin
+                            </span>
+                          )}
                         </td>
                         <td className="p-4 font-extrabold text-emerald-400">
                           + Rs. {p.amount}
@@ -3671,7 +4115,7 @@ const VendorDashboard = () => {
                         type={showProfilePassword ? 'text' : 'password'}
                         value={profilePassword}
                         onChange={(e) => setProfilePassword(e.target.value)}
-                        placeholder="••••••••"
+                        placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                         className="w-full bg-marine-950 border border-marine-800 rounded-lg p-2.5 pr-11 text-sm text-white focus:outline-none focus:border-sky-500"
                       />
                       <button
@@ -4021,7 +4465,7 @@ const VendorDashboard = () => {
                   <option value="">-- Choose a Product --</option>
                   {products.map((p) => (
                     <option key={p._id} value={p._id}>
-                      {p.name} ({p.quantity || 'Standard'}) — Current stock: {p.stock || 0}
+                      {p.name} ({p.quantity || 'Standard'}) â€” Current stock: {p.stock || 0}
                     </option>
                   ))}
                 </select>
@@ -4156,6 +4600,473 @@ const VendorDashboard = () => {
           </div>
         </div>
       )}
+
+      {/* MODAL: PURCHASE BILL RECEIPT */}
+      {selectedPurchaseBill && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md"
+          onClick={() => setSelectedPurchaseBill(null)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[calc(100dvh_-_2rem)] overflow-y-auto glass-panel-glow rounded-2xl border border-sky-500/30 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Receipt Top Banner */}
+            <div className="bg-gradient-to-r from-sky-950/80 via-marine-card to-emerald-950/50 px-6 py-5 border-b border-dashed border-marine-700 flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/25">
+                  <FileText size={22} />
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-sky-400 block">
+                    Purchase Bill / Inward Receipt
+                  </span>
+                  <h2 className="text-lg font-extrabold text-white font-mono mt-0.5">
+                    {selectedPurchaseBill.invoiceNumber || `PUR-${String(selectedPurchaseBill._id || '').slice(-6).toUpperCase()}`}
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPurchaseBill(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Close purchase bill"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              {/* Supplier & Billing Metadata */}
+              <div className="grid grid-cols-2 gap-4 rounded-xl bg-marine-950/60 border border-marine-800 p-4 text-xs">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Supplier / Source</span>
+                  <span className="text-sm font-semibold text-white mt-0.5 block">
+                    {selectedPurchaseBill.supplierName || 'Self / Plant'}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Bill Date</span>
+                  <span className="text-sm font-mono font-semibold text-slate-200 mt-0.5 block">
+                    {selectedPurchaseBill.purchaseDate
+                      ? new Date(selectedPurchaseBill.purchaseDate).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric'
+                        })
+                      : 'N/A'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Billed To</span>
+                  <span className="text-xs font-medium text-slate-300 mt-0.5 block">
+                    {user?.name || 'Vendor Account'}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Recorded On</span>
+                  <span className="text-xs font-mono text-slate-400 mt-0.5 block">
+                    {selectedPurchaseBill.createdAt
+                      ? new Date(selectedPurchaseBill.createdAt).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })
+                      : 'â€”'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Line Item Table */}
+              <div className="rounded-xl border border-marine-800 overflow-hidden">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-marine-card/80 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-marine-800">
+                      <th className="py-2.5 px-3.5">Item</th>
+                      <th className="py-2.5 px-3.5 text-right">Qty</th>
+                      <th className="py-2.5 px-3.5 text-right">Unit Cost</th>
+                      <th className="py-2.5 px-3.5 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-sm">
+                    <tr className="bg-marine-950/30">
+                      <td className="py-3 px-3.5 font-semibold text-white">
+                        {selectedPurchaseBill.productName}
+                      </td>
+                      <td className="py-3 px-3.5 text-right font-mono font-bold text-emerald-400">
+                        +{selectedPurchaseBill.quantity}
+                      </td>
+                      <td className="py-3 px-3.5 text-right font-mono text-slate-300">
+                        Rs. {Number(selectedPurchaseBill.unitCost || 0).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3 px-3.5 text-right font-mono font-bold text-white">
+                        Rs. {Number(selectedPurchaseBill.totalAmount || 0).toLocaleString('en-IN')}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Notes if present */}
+              {selectedPurchaseBill.notes && (
+                <div className="rounded-xl bg-amber-500/5 border border-amber-500/20 px-4 py-3 text-xs">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block mb-0.5">Bill Notes</span>
+                  <p className="text-slate-300 leading-relaxed">{selectedPurchaseBill.notes}</p>
+                </div>
+              )}
+
+              {/* Dashed Receipt Total */}
+              <div className="border-t border-dashed border-marine-700 pt-4 flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-semibold text-slate-400 block">Total Bill Amount</span>
+                  <span className="text-[11px] text-emerald-400">Stock inward verified (+{selectedPurchaseBill.quantity} units)</span>
+                </div>
+                <div className="text-2xl font-black text-white font-mono">
+                  Rs. {Number(selectedPurchaseBill.totalAmount || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+
+              {/* Footer Actions */}
+              <div className="flex gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="flex-1 py-2.5 border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 rounded-lg font-semibold text-sm cursor-pointer transition-colors"
+                >
+                  Print Bill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPurchaseBill(null)}
+                  className="flex-1 py-2.5 bg-marine-card hover:bg-marine-800 border border-marine-700 text-white font-semibold text-sm rounded-lg cursor-pointer transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: INVENTORY, PURCHASES & SALES REPORT */}
+      {showPurchaseReportModal && (() => {
+        const selectedDate = reportDate || getDateInputValue();
+        const getLocalDateStr = (rawDate) => (rawDate ? getDateInputValue(new Date(rawDate)) : '');
+
+        const dayPurchases = purchases.filter((p) => getLocalDateStr(p.purchaseDate || p.createdAt) === selectedDate);
+        const dayDeliveredOrders = orders.filter(
+          (o) => o.status === 'delivered' && getLocalDateStr(o.deliveryDate || o.createdAt) === selectedDate
+        );
+
+        const afterPurchases = purchases.filter((p) => {
+          const dStr = getLocalDateStr(p.purchaseDate || p.createdAt);
+          return dStr && dStr > selectedDate;
+        });
+        const afterDeliveredOrders = orders.filter((o) => {
+          if (o.status !== 'delivered') return false;
+          const dStr = getLocalDateStr(o.deliveryDate || o.createdAt);
+          return dStr && dStr > selectedDate;
+        });
+
+        const totalPurchasedQty = dayPurchases.reduce((sum, p) => sum + Number(p.quantity || 0), 0);
+        const totalPurchasedSpend = dayPurchases.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0);
+
+        let totalSoldQty = 0;
+        let totalSoldRevenue = 0;
+        const productStatsMap = new Map();
+
+        const ensureEntry = (id, name, stock = 0, pending = 0) => {
+          const key = id || name;
+          if (!productStatsMap.has(key)) {
+            productStatsMap.set(key, {
+              key,
+              name: name || 'Unknown Product',
+              purchasedQty: 0,
+              purchasedAmount: 0,
+              soldQty: 0,
+              soldAmount: 0,
+              afterPurchasedQty: 0,
+              afterSoldQty: 0,
+              currentStock: Number(stock || 0),
+              pendingStock: Number(pending || 0)
+            });
+          }
+          return productStatsMap.get(key);
+        };
+
+        products.forEach((prod) => {
+          ensureEntry(
+            prod._id?.toString(),
+            prod.name,
+            prod.stock,
+            prod.pendingDeliveryStock
+          );
+        });
+
+        dayPurchases.forEach((pur) => {
+          const key = pur.productId ? pur.productId.toString() : pur.productName;
+          const entry = ensureEntry(key, pur.productName);
+          entry.purchasedQty += Number(pur.quantity || 0);
+          entry.purchasedAmount += Number(pur.totalAmount || 0);
+        });
+
+        dayDeliveredOrders.forEach((ord) => {
+          (ord.products || []).forEach((item) => {
+            const qty = Number(item.deliveredQuantity ?? item.quantity ?? 0);
+            const amt = qty * Number(item.price || 0);
+            totalSoldQty += qty;
+            totalSoldRevenue += amt;
+            const key = item.productId ? item.productId.toString() : item.name;
+            const entry = ensureEntry(key, item.name);
+            entry.soldQty += qty;
+            entry.soldAmount += amt;
+          });
+        });
+
+        afterPurchases.forEach((pur) => {
+          const key = pur.productId ? pur.productId.toString() : pur.productName;
+          const entry = ensureEntry(key, pur.productName);
+          entry.afterPurchasedQty += Number(pur.quantity || 0);
+        });
+
+        afterDeliveredOrders.forEach((ord) => {
+          (ord.products || []).forEach((item) => {
+            const qty = Number(item.deliveredQuantity ?? item.quantity ?? 0);
+            const key = item.productId ? item.productId.toString() : item.name;
+            const entry = ensureEntry(key, item.name);
+            entry.afterSoldQty += qty;
+          });
+        });
+
+        const reportRows = Array.from(productStatsMap.values()).map((row) => {
+          // Closing stock on selectedDate = current live stock - purchases after D + sold after D
+          const closingStock = Math.max(0, row.currentStock - row.afterPurchasedQty + row.afterSoldQty);
+          const openingStock = Math.max(0, closingStock - row.purchasedQty + row.soldQty);
+          return {
+            ...row,
+            openingStock,
+            closingStock
+          };
+        });
+
+        const totalOpeningStock = reportRows.reduce((sum, r) => sum + r.openingStock, 0);
+        const totalClosingStock = reportRows.reduce((sum, r) => sum + r.closingStock, 0);
+        const totalCurrentStock = products.reduce((sum, p) => sum + Number(p.stock || 0), 0);
+
+        const handleDownloadReportCsv = () => {
+          const header = ['Date', 'Product', 'Opening Stock', 'Purchased Qty', 'Purchase Spend (Rs)', 'Sold Qty', 'Sales Revenue (Rs)', 'Closing Stock', 'Current Live Stock'];
+          const csvRows = [
+            header.join(','),
+            ...reportRows.map((r) => [
+              selectedDate,
+              `"${String(r.name).replace(/"/g, '""')}"`,
+              r.openingStock,
+              r.purchasedQty,
+              r.purchasedAmount.toFixed(2),
+              r.soldQty,
+              r.soldAmount.toFixed(2),
+              r.closingStock,
+              r.currentStock
+            ].join(','))
+          ];
+          const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `daily-stock-purchase-sell-report_${selectedDate}.csv`;
+          link.click();
+          URL.revokeObjectURL(url);
+        };
+
+        const todayStr = getDateInputValue();
+        const yesterdayDate = new Date();
+        yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+        const yesterdayStr = getDateInputValue(yesterdayDate);
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md"
+            onClick={() => setShowPurchaseReportModal(false)}
+          >
+            <div
+              className="w-full max-w-4xl max-h-[calc(100dvh_-_2rem)] overflow-y-auto glass-panel-glow rounded-2xl border border-sky-500/30 shadow-2xl p-6 space-y-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="flex items-start justify-between gap-4 border-b border-marine-800 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/25">
+                    <Boxes size={22} />
+                  </div>
+                  <div>
+                    <h2 className="text-lg md:text-xl font-bold text-white">Daily Stock, Purchases &amp; Sales Report</h2>
+                    <p className="text-xs text-slate-400 mt-0.5">Single-day breakdown of Opening Stock, Purchases (+), Sales (-), and Closing Stock.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPurchaseReportModal(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  aria-label="Close report"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* Single Date Filter Controls */}
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 rounded-xl bg-marine-950/60 border border-marine-800 p-4">
+                <div className="w-full sm:w-64">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Select Date</label>
+                  <input
+                    type="date"
+                    max={todayStr}
+                    value={selectedDate}
+                    onChange={(e) => setReportDate(e.target.value)}
+                    className="w-full rounded-lg bg-marine-card border border-marine-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setReportDate(todayStr)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                      selectedDate === todayStr
+                        ? 'bg-sky-600 border-sky-500 text-white'
+                        : 'bg-marine-card hover:bg-marine-800 border-marine-700 text-slate-300'
+                    }`}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportDate(yesterdayStr)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                      selectedDate === yesterdayStr
+                        ? 'bg-sky-600 border-sky-500 text-white'
+                        : 'bg-marine-card hover:bg-marine-800 border-marine-700 text-slate-300'
+                    }`}
+                  >
+                    Yesterday
+                  </button>
+                </div>
+              </div>
+
+              {/* 3 Summary Cards: Day's Stock / Purchases / Sell */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="rounded-xl bg-marine-card/60 border border-amber-500/20 p-4">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">
+                    Stock on {new Date(selectedDate + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                  </span>
+                  <div className="text-xl font-extrabold text-white mt-1">
+                    {totalOpeningStock} <span className="text-xs font-normal text-slate-400">open</span> â†’ {totalClosingStock} <span className="text-xs font-normal text-slate-400">close</span>
+                  </div>
+                  <div className="text-xs text-slate-300 mt-1">
+                    Live Stock Today: <span className="font-bold text-amber-300">{totalCurrentStock} units</span>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-marine-card/60 border border-sky-500/20 p-4">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 block">Purchases (Inward)</span>
+                  <div className="text-xl font-extrabold text-white mt-1">
+                    +{totalPurchasedQty} <span className="text-xs font-normal text-slate-400">units</span>
+                  </div>
+                  <div className="text-xs text-slate-300 mt-1">
+                    Spend: <span className="font-bold text-sky-300">Rs. {totalPurchasedSpend.toLocaleString('en-IN')}</span> ({dayPurchases.length} bills)
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-marine-card/60 border border-emerald-500/20 p-4">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">Sell / Delivered (Outward)</span>
+                  <div className="text-xl font-extrabold text-white mt-1">
+                    {totalSoldQty} <span className="text-xs font-normal text-slate-400">units</span>
+                  </div>
+                  <div className="text-xs text-slate-300 mt-1">
+                    Revenue: <span className="font-bold text-emerald-300">Rs. {totalSoldRevenue.toLocaleString('en-IN')}</span> ({dayDeliveredOrders.length} orders)
+                  </div>
+                </div>
+              </div>
+
+              {/* Product-wise Report Table */}
+              <div className="rounded-xl border border-marine-800 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[740px] text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-marine-card text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-marine-800">
+                        <th className="p-3.5">Product</th>
+                        <th className="p-3.5 text-right">Opening Stock</th>
+                        <th className="p-3.5 text-right">Purchased (+)</th>
+                        <th className="p-3.5 text-right">Sold (-)</th>
+                        <th className="p-3.5 text-right">Closing Stock</th>
+                        <th className="p-3.5 text-right">Live Stock</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-marine-800/40 text-sm">
+                      {reportRows.map((row) => (
+                        <tr key={row.key} className="hover:bg-marine-card/30">
+                          <td className="p-3.5 font-semibold text-white">{row.name}</td>
+                          <td className="p-3.5 text-right font-mono text-slate-300">{row.openingStock}</td>
+                          <td className="p-3.5 text-right font-mono text-sky-400 font-bold">
+                            +{row.purchasedQty}
+                            {row.purchasedAmount > 0 && (
+                              <span className="block text-[10px] font-normal text-slate-400">
+                                Rs. {row.purchasedAmount.toLocaleString('en-IN')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3.5 text-right font-mono text-emerald-400 font-bold">
+                            {row.soldQty}
+                            {row.soldAmount > 0 && (
+                              <span className="block text-[10px] font-normal text-slate-400">
+                                Rs. {row.soldAmount.toLocaleString('en-IN')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3.5 text-right font-mono text-amber-300 font-bold">{row.closingStock}</td>
+                          <td className="p-3.5 text-right font-mono text-white font-semibold">{row.currentStock}</td>
+                        </tr>
+                      ))}
+                      {reportRows.length === 0 && (
+                        <tr>
+                          <td colSpan="6" className="p-6 text-center text-slate-500 text-xs">
+                            No products found.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Footer Actions */}
+              <div className="flex flex-wrap gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleDownloadReportCsv}
+                  className="flex-1 min-w-[150px] py-2.5 border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 rounded-lg font-semibold text-sm cursor-pointer transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <Download size={16} />
+                  Download CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="flex-1 min-w-[130px] py-2.5 border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 rounded-lg font-semibold text-sm cursor-pointer transition-colors"
+                >
+                  Print Report
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPurchaseReportModal(false)}
+                  className="flex-1 min-w-[110px] py-2.5 bg-marine-card hover:bg-marine-800 border border-marine-700 text-white font-semibold text-sm rounded-lg cursor-pointer transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* MODAL: LINK CUSTOMER */}
       {showCustomerModal && (
@@ -4741,7 +5652,7 @@ const VendorDashboard = () => {
                     );
                     return (
                       <option key={cid} value={cid}>
-                        {c.name} ({c.phone}){hasSpecial ? ' — Special Rate Active' : ''}
+                        {c.name} ({c.phone}){hasSpecial ? ' â€” Special Rate Active' : ''}
                       </option>
                     );
                   })}
@@ -4780,7 +5691,7 @@ const VendorDashboard = () => {
                   </div>
                   {Number(custProdPriceInput) < Number(selectedProdForCustomPricing.purchasePrice || 0) && (
                     <p className="text-rose-400 text-[11px] font-semibold">
-                      ⚠️ Warning: Selling price is below your purchase cost (Rs. {selectedProdForCustomPricing.purchasePrice || 0}).
+                      âš ï¸ Warning: Selling price is below your purchase cost (Rs. {selectedProdForCustomPricing.purchasePrice || 0}).
                     </p>
                   )}
                 </div>
@@ -4802,7 +5713,7 @@ const VendorDashboard = () => {
                   disabled={prodCustomPriceLoading || !selectedCustForProdPricing || custProdPriceInput === ''}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 border border-amber-500 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-md shadow-amber-950/40"
                 >
-                  {prodCustomPriceLoading ? 'Saving…' : 'Save Special Price'}
+                  {prodCustomPriceLoading ? 'Savingâ€¦' : 'Save Special Price'}
                 </button>
               </div>
             </form>
@@ -5191,7 +6102,7 @@ const VendorDashboard = () => {
                   disabled={expenseSaving}
                   className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm rounded-lg cursor-pointer transition-colors disabled:opacity-50"
                 >
-                  {expenseSaving ? 'Saving…' : 'Save Expense'}
+                  {expenseSaving ? 'Savingâ€¦' : 'Save Expense'}
                 </button>
               </div>
             </form>

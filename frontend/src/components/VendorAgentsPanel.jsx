@@ -370,14 +370,24 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
                     {updatingAgentId === agent._id ? 'UPDATING...' : agent.isActive ? 'ACTIVE' : 'INACTIVE'}
                   </button>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                  <div className="rounded-xl bg-marine-950/60 border border-marine-800 p-3">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-500">Jars collected today</p>
-                    <p className="mt-1 font-bold text-white">{Number(agent.jarsCollectedToday || 0)}</p>
-                  </div>
-                  <div className="rounded-xl bg-marine-950/60 border border-marine-800 p-3">
-                    <p className="text-[10px] uppercase tracking-wide text-slate-500">Cash collected today</p>
-                    <p className="mt-1 font-bold text-white">₹{Number(agent.todayCash || 0).toFixed(2)}</p>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl bg-marine-950/60 border border-emerald-500/20 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[10px] uppercase tracking-wide text-emerald-400 font-semibold">Today&apos;s Collection</p>
+                      <span className="text-xs font-bold text-white font-mono">
+                        ₹{(Number(agent.todayCash || 0) + Number(agent.todayOnline || 0)).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-lg bg-marine-card/60 border border-marine-800 px-2 py-1">
+                        <span className="text-[9px] uppercase text-amber-400 block">Cash</span>
+                        <span className="font-bold text-white font-mono">₹{Number(agent.todayCash || 0).toFixed(0)}</span>
+                      </div>
+                      <div className="rounded-lg bg-marine-card/60 border border-marine-800 px-2 py-1">
+                        <span className="text-[9px] uppercase text-sky-400 block">Online</span>
+                        <span className="font-bold text-white font-mono">₹{Number(agent.todayOnline || 0).toFixed(0)}</span>
+                      </div>
+                    </div>
                   </div>
                   <div className="rounded-xl bg-marine-950/60 border border-amber-500/20 p-3">
                     <p className="text-[10px] uppercase tracking-wide text-slate-500">Awaiting handover</p>

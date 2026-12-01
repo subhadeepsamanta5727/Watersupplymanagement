@@ -493,7 +493,6 @@ exports.getAgents = async (req, res) => {
             $match: {
               vendorId: req.user._id,
               collectedByAgentId: { $in: agentIds },
-              paymentMethod: 'cash',
               status: 'captured'
             }
           },
@@ -503,7 +502,28 @@ exports.getAgents = async (req, res) => {
               todayCash: {
                 $sum: {
                   $cond: [
-                    { $and: [{ $gte: ['$paymentDate', start] }, { $lt: ['$paymentDate', end] }] },
+                    {
+                      $and: [
+                        { $eq: ['$paymentMethod', 'cash'] },
+                        { $gte: ['$paymentDate', start] },
+                        { $lt: ['$paymentDate', end] }
+                      ]
+                    },
+                    '$amount',
+                    0
+                  ]
+                }
+              },
+              todayOnline: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $eq: ['$paymentMethod', 'online'] },
+                        { $gte: ['$paymentDate', start] },
+                        { $lt: ['$paymentDate', end] }
+                      ]
+                    },
                     '$amount',
                     0
                   ]
@@ -512,7 +532,12 @@ exports.getAgents = async (req, res) => {
               pendingCash: {
                 $sum: {
                   $cond: [
-                    { $eq: [{ $ifNull: ['$agentSettlementId', null] }, null] },
+                    {
+                      $and: [
+                        { $eq: ['$paymentMethod', 'cash'] },
+                        { $eq: [{ $ifNull: ['$agentSettlementId', null] }, null] }
+                      ]
+                    },
                     '$amount',
                     0
                   ]
@@ -578,6 +603,7 @@ exports.getAgents = async (req, res) => {
       return {
         ...agentData,
         todayCash: totals?.todayCash || 0,
+        todayOnline: totals?.todayOnline || 0,
         jarsCollectedToday: jars?.jarsCollectedToday || 0,
         pendingJars: jars?.pendingJars || 0,
         pendingCash: totals?.pendingCash || 0,

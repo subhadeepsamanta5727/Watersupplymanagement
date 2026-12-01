@@ -1,4 +1,9 @@
 const mongoose = require('mongoose');
+const dns = require('dns');
+
+if (typeof dns.setDefaultResultOrder === 'function') {
+  dns.setDefaultResultOrder('ipv4first');
+}
 
 let isConnected = false;
 let dbError = null;
@@ -15,7 +20,8 @@ const connectDB = async () => {
 
   try {
     const conn = await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/water_supply_db', {
-      serverSelectionTimeoutMS: 5000
+      serverSelectionTimeoutMS: 15000,
+      family: 4
     });
     isConnected = true;
     dbError = null;
