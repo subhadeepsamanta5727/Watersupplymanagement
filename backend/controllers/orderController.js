@@ -12,6 +12,7 @@ const {
   canAgentUpdateOrder
 } = require('../utils/deliveryAgentAccess');
 const { validateAgentPaymentCollection } = require('../utils/agentCash');
+const { getIndiaDayBounds } = require('../utils/indiaDate');
 const {
   allocateDeliveredQuantities,
   getRequestedQuantity,
@@ -24,6 +25,22 @@ const createHttpError = (statusCode, message) => {
   const error = new Error(message);
   error.statusCode = statusCode;
   return error;
+};
+
+const resolveScheduledDeliveryDate = (deliveryDatePreference, now = new Date()) => {
+  if (typeof deliveryDatePreference !== 'string') return null;
+  const trimmed = deliveryDatePreference.trim().toLowerCase();
+  if (!trimmed || trimmed === 'any time' || trimmed.startsWith('today')) {
+    return null;
+  }
+  const { start } = getIndiaDayBounds(now);
+  if (trimmed.startsWith('day after tomorrow')) {
+    return new Date(start.getTime() + 2 * 24 * 60 * 60 * 1000);
+  }
+  if (trimmed.startsWith('tomorrow')) {
+    return new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  }
+  return null;
 };
 
 const formatDeliveryPreferenceNote = (deliveryDatePreference, deliverySlot) => {
@@ -254,6 +271,9 @@ exports.createOrder = async (req, res) => {
       const resolvedSlot = typeof deliverySlot === 'string' && deliverySlot.trim()
         ? deliverySlot.trim()
         : 'Any time';
+      const resolvedScheduledDate = !isVendor
+        ? resolveScheduledDeliveryDate(deliveryDatePreference)
+        : null;
       const resolvedNote = typeof deliveryNotes === 'string' && deliveryNotes.trim()
         ? deliveryNotes.trim()
         : (deliveryDatePreference !== undefined || deliverySlot !== undefined || !isVendor)
@@ -270,6 +290,7 @@ exports.createOrder = async (req, res) => {
         bottlesReturned: finalReturned,
         status: orderStatus,
         deliverySlot: resolvedSlot,
+        scheduledDeliveryDate: resolvedScheduledDate,
         deliveryNotes: resolvedNote,
         deliveryAddress: finalDeliveryAddress,
         deliveryDate: orderStatus === 'delivered' ? new Date() : null
@@ -525,6 +546,7 @@ exports.updateCustomerPendingOrder = async (req, res) => {
       order.products = updatedProducts;
       order.bottlesReturned = updatedReturned;
       order.deliverySlot = resolvedSlot;
+      order.scheduledDeliveryDate = resolveScheduledDeliveryDate(deliveryDatePreference);
       order.deliveryNotes = formatDeliveryPreferenceNote(deliveryDatePreference, resolvedSlot);
       order.securityDepositCharged = updatedDeposit;
       order.totalAmount = updatedProducts.reduce(
@@ -615,6 +637,9 @@ exports.updateOrderStatus = async (req, res) => {
       if (isAgent) {
         if (!isAgentForVendorOrder(req.user, order)) {
           throw createHttpError(403, 'Not authorized for this delivery');
+        }
+        if (order.scheduledDeliveryDate && new Date(order.scheduledDeliveryDate) > new Date()) {
+          throw createHttpError(403, 'This order is scheduled for a future delivery date');
         }
       } else if (order.vendorId.toString() !== req.user._id.toString()) {
         throw createHttpError(403, 'Not authorized');
@@ -709,6 +734,9 @@ exports.updateOrderStatus = async (req, res) => {
         order.bottlesReturned = totalReturned;
         order.status = 'delivered';
         order.deliveryDate = new Date();
+        if (isAgent) {
+          order.deliveryAgentId = req.user._id;
+        }
 
         const returnableDelivered = order.products
           .filter((item) => item.isReturnable !== false)
@@ -886,6 +914,11 @@ exports.getOrders = async (req, res) => {
     } else if (req.user.role === 'agent') {
       query.deliveryAgentId = req.user._id;
       query.vendorId = req.user.vendorId;
+      query.$or = [
+        { scheduledDeliveryDate: null },
+        { scheduledDeliveryDate: { $exists: false } },
+        { scheduledDeliveryDate: { $lte: new Date() } }
+      ];
     } else if (req.user.role === 'customer') {
       query.customerId = req.user._id;
       if (req.query.vendorId) {

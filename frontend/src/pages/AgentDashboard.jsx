@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Banknote, CheckCircle, Clock, HandCoins, LogOut, MapPin, Package,
-  PackageCheck, Phone, RefreshCw, Truck, Wallet
+  Banknote, CheckCircle, ChevronRight, Clock, LogOut, MapPin, Package,
+  PackageCheck, Phone, QrCode, RefreshCw, Truck, Wallet, X
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../context/AuthContext';
@@ -21,6 +21,7 @@ const AgentDashboard = () => {
     settlements: []
   });
   const [activeTab, setActiveTab] = useState('deliveries');
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [deliveryForms, setDeliveryForms] = useState({});
   const [loading, setLoading] = useState(true);
   const [savingOrderId, setSavingOrderId] = useState('');
@@ -163,6 +164,7 @@ const AgentDashboard = () => {
         delete next[order._id];
         return next;
       });
+      setSelectedOrderId(null);
       await loadDashboard(false);
     } catch {
       setError('Network request failed while completing the delivery.');
@@ -180,7 +182,7 @@ const AgentDashboard = () => {
 
   return (
     <div className="min-h-dvh bg-marine-950 text-slate-100 lg:flex">
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col border-r border-marine-800 bg-marine-sidebar">
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 border-r border-marine-800 bg-marine-sidebar">
         <div className="p-6 border-b border-marine-800">
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-cyan-500/10 p-2.5 text-cyan-300"><Truck size={22} /></div>
@@ -190,7 +192,7 @@ const AgentDashboard = () => {
             </div>
           </div>
         </div>
-        <nav className="p-4 space-y-2">
+        <nav className="p-4 space-y-2 flex-1 overflow-y-auto">
           {navigation.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -198,7 +200,7 @@ const AgentDashboard = () => {
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors ${
                 activeTab === id
                   ? 'bg-sky-600 text-white shadow-lg shadow-sky-950/30'
-                  : 'text-slate-400 hover:bg-marine-800 hover:text-white'
+                  : 'text-slate-400 hover:bg-marine-800 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Icon size={18} />
@@ -210,8 +212,17 @@ const AgentDashboard = () => {
           ))}
         </nav>
         <div className="mt-auto p-4 border-t border-marine-800">
-          {/* Light/Dark Mode toggle button above logout & name */}
+          {/* Light/Dark Mode toggle button above refresh, name & logout */}
           <ThemeToggle className="mb-3" />
+
+          <button
+            onClick={() => loadDashboard()}
+            disabled={loading}
+            className="w-full mb-2 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-marine-700 text-xs font-semibold text-slate-300 hover:bg-marine-800 hover:text-slate-900 dark:hover:text-white disabled:opacity-50 cursor-pointer transition-colors"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
 
           <div className="px-3 py-2 mb-2 rounded-lg bg-marine-850/40 dark:bg-slate-900/60 border border-marine-800/60 dark:border-white/5">
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">{user?.name || 'Delivery agent'}</p>
@@ -231,11 +242,11 @@ const AgentDashboard = () => {
         <header className="sticky top-0 z-20 border-b border-marine-800 bg-marine-950/90 backdrop-blur-xl">
           <div className="max-w-7xl mx-auto px-4 md:px-7 py-4 flex items-center gap-3">
             <div className="lg:hidden rounded-lg bg-cyan-500/10 p-2 text-cyan-300"><Truck size={20} /></div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h1 className="font-bold text-lg">
                 {activeTab === 'deliveries' ? 'Shared delivery board' : 'Cash collection'}
               </h1>
-              <p className="text-xs text-slate-500 truncate">Welcome, {user?.name || 'Delivery agent'}</p>
+              <p className="text-xs text-slate-500 truncate mt-0.5">Welcome, {user?.name || 'Delivery agent'}</p>
               {dashboard.vendor?.name && (
                 <p className="text-xs font-medium text-sky-600 truncate">Vendor: {dashboard.vendor.name}</p>
               )}
@@ -243,12 +254,12 @@ const AgentDashboard = () => {
             <button
               onClick={() => loadDashboard()}
               disabled={loading}
-              className="ml-auto inline-flex items-center gap-2 rounded-lg border border-marine-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-marine-800 disabled:opacity-50"
+              className="lg:hidden ml-auto inline-flex items-center gap-1.5 rounded-lg border border-marine-700 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-marine-800 disabled:opacity-50 cursor-pointer"
             >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
               Refresh
             </button>
-            <button onClick={logout} className="lg:hidden p-2 text-slate-400 hover:text-white" aria-label="Sign out">
+            <button onClick={logout} className="lg:hidden p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white" aria-label="Sign out">
               <LogOut size={18} />
             </button>
           </div>
@@ -280,12 +291,13 @@ const AgentDashboard = () => {
             </div>
           )}
 
-          <section className="grid gap-3 grid-cols-2 xl:grid-cols-4">
+          <section className="grid gap-3 grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
             {[
               { label: 'Open deliveries', value: stats.openDeliveries || 0, icon: Package, tone: 'text-cyan-300' },
               { label: 'Jars collected today', value: stats.jarsCollectedToday || 0, icon: PackageCheck, tone: 'text-sky-400' },
               { label: 'Completed today', value: stats.completedToday || 0, icon: Truck, tone: 'text-emerald-400' },
-              { label: 'Collected today', value: formatMoney(stats.todayCash), icon: Banknote, tone: 'text-amber-300' }
+              { label: 'Cash collected today', value: formatMoney(stats.todayCash), icon: Banknote, tone: 'text-amber-300' },
+              { label: 'Online collected today', value: formatMoney(stats.todayOnline), icon: QrCode, tone: 'text-sky-300' }
             ].map(({ label, value, icon: Icon, tone }) => (
               <div key={label} className="glass-panel rounded-2xl border border-marine-800 p-4 md:p-5">
                 <div className="flex items-center justify-between gap-2">
@@ -322,7 +334,7 @@ const AgentDashboard = () => {
                   <p className="mt-1 text-sm text-slate-500">There are no open deliveries for your vendor.</p>
                 </div>
               ) : (
-                <div className="grid gap-4 xl:grid-cols-2">
+                <div className="glass-panel rounded-2xl border border-marine-800 overflow-hidden divide-y divide-marine-800/70">
                   {dashboard.orders.map((order) => {
                     const form = deliveryForms[order._id] || {};
                     const agent = order.deliveryAgentId;
@@ -330,7 +342,6 @@ const AgentDashboard = () => {
                     const isMine = Boolean(agentId && agentId.toString() === currentAgentId);
                     const isClaimedByOther = Boolean(agentId && !isMine);
                     const customer = order.customerId || {};
-                    const jarsOutstanding = Number(customer.bottlesOutstanding || 0);
                     const products = (order.products || []).map((product) => {
                       const productId = product.productId?.toString() || product.productId;
                       const requested = Number(product.requestedQuantity ?? product.quantity);
@@ -341,245 +352,333 @@ const AgentDashboard = () => {
                       (sum, product) => sum + Number(product.price || 0) * product.delivered,
                       0
                     );
-                    const maximumJarReturn = jarsOutstanding + products
-                      .filter((product) => product.isReturnable !== false)
-                      .reduce((sum, product) => sum + product.delivered, 0);
-                    const upiUri = dashboard.vendor?.upiId
-                      ? `upi://pay?${new URLSearchParams({
-                        pa: dashboard.vendor.upiId,
-                        pn: dashboard.vendor.name || 'Water Supplier',
-                        cu: 'INR'
-                      }).toString()}`
-                      : '';
+                    const itemsSummary = products
+                      .map((p) => `${p.requested}x ${p.name}`)
+                      .join(', ');
 
                     return (
-                      <article
+                      <button
                         key={order._id}
-                        className={`glass-panel overflow-hidden rounded-2xl border ${
-                          isMine ? 'border-sky-500/40 shadow-lg shadow-sky-950/10' : 'border-marine-800'
+                        type="button"
+                        onClick={() => setSelectedOrderId(order._id)}
+                        className={`w-full text-left p-4 md:px-5 flex items-center gap-3.5 transition-colors hover:bg-marine-800/50 cursor-pointer ${
+                          isMine ? 'bg-sky-500/5' : ''
                         }`}
                       >
-                        <div className="flex items-start gap-3 border-b border-marine-800 p-4 md:p-5">
-                          <div className={`rounded-xl p-2.5 ${isMine ? 'bg-sky-500/10 text-cyan-300' : 'bg-marine-800 text-slate-400'}`}>
-                            <Package size={19} />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="font-bold text-white">{customer.name || 'Customer'}</h3>
-                              <span className="text-[10px] text-slate-500">#{order._id.slice(-6)}</span>
-                            </div>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {new Date(order.createdAt).toLocaleDateString()}
-                              {order.deliverySlot ? ` · ${order.deliverySlot}` : ''}
-                            </p>
-                            {order.deliveryNotes && (
-                              <p className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300">
-                                Note: {order.deliveryNotes}
-                              </p>
-                            )}
-                          </div>
-                          <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                            isMine
-                              ? 'bg-sky-500/10 text-sky-400'
-                              : isClaimedByOther
-                                ? 'bg-amber-500/10 text-amber-300'
-                                : 'bg-emerald-500/10 text-emerald-400'
-                          }`}>
-                            {isMine ? 'CLAIMED BY YOU' : isClaimedByOther ? `WITH ${agent?.name || 'ANOTHER AGENT'}` : 'OPEN'}
-                          </span>
+                        <div className={`shrink-0 rounded-xl p-2.5 ${isMine ? 'bg-sky-500/10 text-cyan-300' : 'bg-marine-800 text-slate-400'}`}>
+                          <Package size={19} />
                         </div>
-
-                        <div className="space-y-4 p-4 md:p-5">
-                          <div className="grid gap-2 text-sm text-slate-300">
-                            {customer.phone && (
-                              <a href={`tel:${customer.phone}`} className="flex items-center gap-2 text-cyan-300 hover:text-sky-600">
-                                <Phone size={15} />
-                                {customer.phone}
-                              </a>
-                            )}
-                            {order.deliveryAddress && (
-                              <a
-                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.deliveryAddress)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="flex items-start gap-2 text-cyan-400 hover:underline group"
-                                title="Open location in Google Maps"
-                              >
-                                <MapPin size={15} className="mt-0.5 shrink-0 text-cyan-400 group-hover:scale-110 transition-transform" />
-                                <span className="text-slate-300 group-hover:text-cyan-300">{order.deliveryAddress}</span>
-                              </a>
-                            )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-white truncate">{customer.name || 'Customer'}</span>
+                            <span className="text-[11px] font-mono text-slate-500">#{order._id.slice(-6)}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              isMine
+                                ? 'bg-sky-500/10 text-sky-400'
+                                : isClaimedByOther
+                                  ? 'bg-amber-500/10 text-amber-300'
+                                  : 'bg-emerald-500/10 text-emerald-400'
+                            }`}>
+                              {isMine ? 'CLAIMED BY YOU' : isClaimedByOther ? `WITH ${agent?.name || 'ANOTHER AGENT'}` : 'OPEN'}
+                            </span>
                           </div>
-                          {isClaimedByOther && (
-                            <p className="text-sm text-slate-400">
-                              Claimed by <span className="font-semibold text-amber-700">{agent?.name || 'another agent'}</span>; any agent can complete this delivery.
+                          <p className="mt-1 text-xs text-slate-400 truncate">
+                            {itemsSummary || 'Order items'}
+                            {order.deliverySlot ? ` · ${order.deliverySlot}` : ''}
+                          </p>
+                          {order.deliveryAddress && (
+                            <p className="mt-0.5 text-xs text-slate-500 truncate flex items-center gap-1">
+                              <MapPin size={12} className="shrink-0 text-cyan-400" />
+                              <span className="truncate">{order.deliveryAddress}</span>
                             </p>
                           )}
-
-                          <div className="rounded-xl border border-marine-800 bg-white/70 p-3">
-                            <div className="mb-2 flex items-center justify-between">
-                              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Items for delivery</p>
-                              <p className="text-[10px] text-slate-500">Empty jars outstanding: {jarsOutstanding}</p>
-                            </div>
-                            <div className="space-y-2">
-                              {products.map((product) => (
-                                <div key={product.productId} className="flex items-center gap-3 text-sm">
-                                  <span className="min-w-0 flex-1 truncate text-slate-300">{product.name}</span>
-                                  <span className="text-xs text-slate-500">{formatMoney(product.price)} each</span>
-                                  <label className="flex items-center gap-1.5 text-xs text-slate-500">
-                                    Qty
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max={product.requested}
-                                      step="1"
-                                      value={product.delivered}
-                                      onChange={(event) => updateDeliveryForm(order._id, {
-                                        products: {
-                                          ...form.products,
-                                          [product.productId]: event.target.value
-                                        }
-                                      })}
-                                      className="w-16 rounded-lg border border-marine-700 bg-marine-900 px-2 py-1.5 text-center text-white"
-                                    />
-                                  </label>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="space-y-3">
-                              <div className="grid gap-3 sm:grid-cols-2">
-                                <label className="block rounded-xl border border-marine-800 bg-white/70 p-3">
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                    Empty jars picked up
-                                  </span>
-                                  <span className="mt-1 block text-[11px] text-slate-500">
-                                    Up to {maximumJarReturn} available
-                                  </span>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max={maximumJarReturn}
-                                    step="1"
-                                    value={form.bottlesReturned ?? order.bottlesReturned ?? 0}
-                                    onChange={(event) => updateDeliveryForm(order._id, {
-                                      bottlesReturned: event.target.value
-                                    })}
-                                    className="mt-2 w-full rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white"
-                                  />
-                                </label>
-                                <label className="block rounded-xl border border-marine-800 bg-white/70 p-3">
-                                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                    Payment method
-                                  </span>
-                                  <select
-                                    value={form.paymentMethod || 'cash'}
-                                    onChange={(event) => updateDeliveryForm(order._id, {
-                                      paymentMethod: event.target.value,
-                                      ...(event.target.value === 'due' ? { cashCollected: 0 } : {})
-                                    })}
-                                    className="mt-2 w-full rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white"
-                                  >
-                                    <option value="cash">Cash</option>
-                                    <option value="online">Online (UPI)</option>
-                                    <option value="due">Due (Pay Later)</option>
-                                  </select>
-                                </label>
-                              </div>
-                              {form.paymentMethod === 'online' && upiUri && (
-                                <div className="flex flex-col items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 text-center">
-                                  <p className="text-xs font-semibold text-slate-300">Customer can scan to pay to {dashboard.vendor?.upiId}</p>
-                                  <div className="rounded-lg bg-white p-3">
-                                    <QRCodeSVG value={upiUri} size={180} level="M" />
-                                  </div>
-                                  <p className="text-[11px] text-slate-400">Customer enters the payment amount in their UPI app.</p>
-                                </div>
-                              )}
-                              {form.paymentMethod === 'online' && !upiUri && (
-                                <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-300">
-                                  The vendor has not configured a UPI ID. Ask them to add one in Vendor Settings.
-                                </p>
-                              )}
-                              <label className="block rounded-xl border border-marine-800 bg-white/70 p-3">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                  {form.paymentMethod === 'due' ? 'Amount collected' : 'Amount received'}
-                                </span>
-                                <span className="mt-1 block text-[11px] text-slate-500">
-                                  {form.paymentMethod === 'due'
-                                    ? 'No payment collected. The full delivery value stays due.'
-                                    : `Delivery charge: ${formatMoney(deliveryCharge)}`}
-                                </span>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max={deliveryCharge}
-                                  step="0.01"
-                                  value={form.cashCollected ?? 0}
-                                  disabled={form.paymentMethod === 'due'}
-                                  onChange={(event) => updateDeliveryForm(order._id, {
-                                    cashCollected: event.target.value
-                                  })}
-                                  className="mt-2 w-full rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
-                                />
-                              </label>
-                              <label className="block rounded-xl border border-marine-800 bg-white/70 p-3">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                  Delivery Remarks / Notes (Optional)
-                                </span>
-                                <input
-                                  type="text"
-                                  placeholder="e.g. Left with security, customer absent, gate code 123"
-                                  value={form.deliveryNotes ?? ''}
-                                  onChange={(event) => updateDeliveryForm(order._id, {
-                                    deliveryNotes: event.target.value
-                                  })}
-                                  className="mt-2 w-full rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white"
-                                />
-                              </label>
-                              <p className="text-[11px] text-slate-500">
-                                Collected cash or UPI payments are recorded when you submit. Choose Due to leave the full delivery value unpaid.
-                              </p>
-                              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-marine-800 pt-3">
-                                <p className="text-sm font-bold text-white">
-                                  Delivery value <span className="text-cyan-300">{formatMoney(deliveryCharge)}</span>
-                                </p>
-                                <div className="flex gap-2">
-                                  {isMine && (
-                                    <button
-                                      onClick={() => handleRelease(order)}
-                                      disabled={savingOrderId === order._id}
-                                      className="rounded-lg border border-marine-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-marine-800 disabled:opacity-50"
-                                    >
-                                      Release
-                                    </button>
-                                  )}
-                                  {!isMine && !isClaimedByOther && (
-                                    <button
-                                      onClick={() => handleClaim(order)}
-                                      disabled={savingOrderId === order._id}
-                                      className="rounded-lg border border-marine-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-marine-800 disabled:opacity-50"
-                                    >
-                                      {savingOrderId === order._id ? 'Claiming...' : 'Claim'}
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={() => handleCompleteDelivery(order)}
-                                    disabled={savingOrderId === order._id}
-                                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
-                                  >
-                                    <CheckCircle size={15} />
-                                    {savingOrderId === order._id ? 'Saving...' : 'Complete delivery'}
-                                  </button>
-                                </div>
-                              </div>
-                          </div>
+                          {order.deliveryNotes && (
+                            <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                              Note: {order.deliveryNotes}
+                            </p>
+                          )}
                         </div>
-                      </article>
+                        <div className="shrink-0 text-right flex items-center gap-2.5">
+                          <div>
+                            <p className="text-sm font-extrabold text-cyan-300">{formatMoney(deliveryCharge)}</p>
+                            <p className="text-[11px] text-slate-500">{new Date(order.createdAt).toLocaleDateString()}</p>
+                          </div>
+                          <ChevronRight size={18} className="text-slate-500" />
+                        </div>
+                      </button>
                     );
                   })}
                 </div>
               )}
+
+              {selectedOrderId && (() => {
+                const order = dashboard.orders.find((o) => o._id === selectedOrderId);
+                if (!order) return null;
+                const form = deliveryForms[order._id] || {};
+                const agent = order.deliveryAgentId;
+                const agentId = agent?._id || agent;
+                const isMine = Boolean(agentId && agentId.toString() === currentAgentId);
+                const isClaimedByOther = Boolean(agentId && !isMine);
+                const customer = order.customerId || {};
+                const jarsOutstanding = Number(customer.bottlesOutstanding || 0);
+                const products = (order.products || []).map((product) => {
+                  const productId = product.productId?.toString() || product.productId;
+                  const requested = Number(product.requestedQuantity ?? product.quantity);
+                  const delivered = Number(form.products?.[productId] ?? requested);
+                  return { ...product, productId, requested, delivered };
+                });
+                const deliveryCharge = products.reduce(
+                  (sum, product) => sum + Number(product.price || 0) * product.delivered,
+                  0
+                );
+                const maximumJarReturn = jarsOutstanding + products
+                  .filter((product) => product.isReturnable !== false)
+                  .reduce((sum, product) => sum + product.delivered, 0);
+                const upiUri = dashboard.vendor?.upiId
+                  ? `upi://pay?${new URLSearchParams({
+                    pa: dashboard.vendor.upiId,
+                    pn: dashboard.vendor.name || 'Water Supplier',
+                    cu: 'INR'
+                  }).toString()}`
+                  : '';
+
+                return (
+                  <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+                    onClick={() => setSelectedOrderId(null)}
+                  >
+                    <article
+                      className="glass-panel w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-marine-700 shadow-2xl"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-marine-800 bg-marine-950/95 backdrop-blur-md p-4 md:p-5">
+                        <div className={`rounded-xl p-2.5 ${isMine ? 'bg-sky-500/10 text-cyan-300' : 'bg-marine-800 text-slate-400'}`}>
+                          <Package size={19} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-bold text-white">{customer.name || 'Customer'}</h3>
+                            <span className="text-[10px] text-slate-500">#{order._id.slice(-6)}</span>
+                            <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                              isMine
+                                ? 'bg-sky-500/10 text-sky-400'
+                                : isClaimedByOther
+                                  ? 'bg-amber-500/10 text-amber-300'
+                                  : 'bg-emerald-500/10 text-emerald-400'
+                            }`}>
+                              {isMine ? 'CLAIMED BY YOU' : isClaimedByOther ? `WITH ${agent?.name || 'ANOTHER AGENT'}` : 'OPEN'}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {new Date(order.createdAt).toLocaleDateString()}
+                            {order.deliverySlot ? ` · ${order.deliverySlot}` : ''}
+                          </p>
+                          {order.deliveryNotes && (
+                            <p className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                              Note: {order.deliveryNotes}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedOrderId(null)}
+                          className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-marine-800 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          aria-label="Close order details"
+                        >
+                          <X size={18} />
+                        </button>
+                      </div>
+
+                      <div className="space-y-4 p-4 md:p-5">
+                        <div className="grid gap-2 text-sm text-slate-300">
+                          {customer.phone && (
+                            <a href={`tel:${customer.phone}`} className="flex items-center gap-2 text-cyan-300 hover:text-sky-600">
+                              <Phone size={15} />
+                              {customer.phone}
+                            </a>
+                          )}
+                          {order.deliveryAddress && (
+                            <a
+                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.deliveryAddress)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-start gap-2 text-cyan-400 hover:underline group"
+                              title="Open location in Google Maps"
+                            >
+                              <MapPin size={15} className="mt-0.5 shrink-0 text-cyan-400 group-hover:scale-110 transition-transform" />
+                              <span className="text-slate-300 group-hover:text-cyan-300">{order.deliveryAddress}</span>
+                            </a>
+                          )}
+                        </div>
+                        {isClaimedByOther && (
+                          <p className="text-sm text-slate-400">
+                            Claimed by <span className="font-semibold text-amber-600 dark:text-amber-300">{agent?.name || 'another agent'}</span>; any agent can complete this delivery.
+                          </p>
+                        )}
+
+                        <div className="rounded-xl border border-marine-800 bg-white/70 dark:bg-slate-900/60 p-3">
+                          <div className="mb-2 flex items-center justify-between">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Items for delivery</p>
+                            <p className="text-[10px] text-slate-500">Empty jars outstanding: {jarsOutstanding}</p>
+                          </div>
+                          <div className="space-y-2">
+                            {products.map((product) => (
+                              <div key={product.productId} className="flex items-center gap-3 text-sm">
+                                <span className="min-w-0 flex-1 truncate text-slate-300">{product.name}</span>
+                                <span className="text-xs text-slate-500">{formatMoney(product.price)} each</span>
+                                <label className="flex items-center gap-1.5 text-xs text-slate-500">
+                                  Qty
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max={product.requested}
+                                    step="1"
+                                    value={product.delivered}
+                                    onChange={(event) => updateDeliveryForm(order._id, {
+                                      products: {
+                                        ...form.products,
+                                        [product.productId]: event.target.value
+                                      }
+                                    })}
+                                    className="w-16 rounded-lg border border-marine-700 bg-marine-900 px-2 py-1.5 text-center text-white"
+                                  />
+                                </label>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-3">
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <label className="block rounded-xl border border-marine-800 bg-white/70 dark:bg-slate-900/60 p-3">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                Empty jars picked up
+                              </span>
+                              <span className="mt-1 block text-[11px] text-slate-500">
+                                Up to {maximumJarReturn} available
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                max={maximumJarReturn}
+                                step="1"
+                                value={form.bottlesReturned ?? order.bottlesReturned ?? 0}
+                                onChange={(event) => updateDeliveryForm(order._id, {
+                                  bottlesReturned: event.target.value
+                                })}
+                                className="mt-2 w-full rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white"
+                              />
+                            </label>
+                            <label className="block rounded-xl border border-marine-800 bg-white/70 dark:bg-slate-900/60 p-3">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                Payment method
+                              </span>
+                              <select
+                                value={form.paymentMethod || 'cash'}
+                                onChange={(event) => updateDeliveryForm(order._id, {
+                                  paymentMethod: event.target.value,
+                                  ...(event.target.value === 'due' ? { cashCollected: 0 } : {})
+                                })}
+                                className="mt-2 w-full rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white"
+                              >
+                                <option value="cash">Cash</option>
+                                <option value="online">Online (UPI)</option>
+                                <option value="due">Due (Pay Later)</option>
+                              </select>
+                            </label>
+                          </div>
+                          {form.paymentMethod === 'online' && upiUri && (
+                            <div className="flex flex-col items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 text-center">
+                              <p className="text-xs font-semibold text-slate-300">Customer can scan to pay to {dashboard.vendor?.upiId}</p>
+                              <div className="rounded-lg bg-white p-3">
+                                <QRCodeSVG value={upiUri} size={180} level="M" />
+                              </div>
+                              <p className="text-[11px] text-slate-400">Customer enters the payment amount in their UPI app.</p>
+                            </div>
+                          )}
+                          {form.paymentMethod === 'online' && !upiUri && (
+                            <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-300">
+                              The vendor has not configured a UPI ID. Ask them to add one in Vendor Settings.
+                            </p>
+                          )}
+                          <label className="block rounded-xl border border-marine-800 bg-white/70 dark:bg-slate-900/60 p-3">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              {form.paymentMethod === 'due' ? 'Amount collected' : 'Amount received'}
+                            </span>
+                            {form.paymentMethod === 'due' && (
+                              <span className="mt-1 block text-[11px] text-slate-500">
+                                No payment collected. The full delivery value stays due.
+                              </span>
+                            )}
+                            <input
+                              type="number"
+                              min="0"
+                              max={deliveryCharge}
+                              step="0.01"
+                              value={form.cashCollected ?? 0}
+                              disabled={form.paymentMethod === 'due'}
+                              onChange={(event) => updateDeliveryForm(order._id, {
+                                cashCollected: event.target.value
+                              })}
+                              className="mt-2 w-full rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
+                            />
+                          </label>
+                          <label className="block rounded-xl border border-marine-800 bg-white/70 dark:bg-slate-900/60 p-3">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              Delivery Remarks / Notes (Optional)
+                            </span>
+                            <input
+                              type="text"
+                              placeholder="e.g. Left with security, customer absent, gate code 123"
+                              value={form.deliveryNotes ?? ''}
+                              onChange={(event) => updateDeliveryForm(order._id, {
+                                deliveryNotes: event.target.value
+                              })}
+                              className="mt-2 w-full rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white"
+                            />
+                          </label>
+                          <p className="text-[11px] text-slate-500">
+                            Collected cash or UPI payments are recorded when you submit. Choose Due to leave the full delivery value unpaid.
+                          </p>
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-marine-800 pt-3">
+                            <p className="text-sm font-bold text-white">
+                              Delivery value <span className="text-cyan-300">{formatMoney(deliveryCharge)}</span>
+                            </p>
+                            <div className="flex gap-2">
+                              {isMine && (
+                                <button
+                                  onClick={() => handleRelease(order)}
+                                  disabled={savingOrderId === order._id}
+                                  className="rounded-lg border border-marine-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-marine-800 disabled:opacity-50 cursor-pointer"
+                                >
+                                  Release
+                                </button>
+                              )}
+                              {!isMine && !isClaimedByOther && (
+                                <button
+                                  onClick={() => handleClaim(order)}
+                                  disabled={savingOrderId === order._id}
+                                  className="rounded-lg border border-marine-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-marine-800 disabled:opacity-50 cursor-pointer"
+                                >
+                                  {savingOrderId === order._id ? 'Claiming...' : 'Claim'}
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleCompleteDelivery(order)}
+                                disabled={savingOrderId === order._id}
+                                className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50 cursor-pointer"
+                              >
+                                <CheckCircle size={15} />
+                                {savingOrderId === order._id ? 'Saving...' : 'Complete delivery'}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  </div>
+                );
+              })()}
             </section>
           )}
 
@@ -591,13 +690,22 @@ const AgentDashboard = () => {
                   Customer balances update when you record cash. Unsubmitted cash stays here until your vendor confirms receipt.
                 </p>
               </div>
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-3">
                 <div className="glass-panel rounded-2xl border border-marine-800 p-5">
                   <div className="flex items-center gap-3">
-                    <div className="rounded-xl bg-cyan-500/10 p-2.5 text-cyan-300"><Banknote size={20} /></div>
+                    <div className="rounded-xl bg-amber-500/10 p-2.5 text-amber-300"><Banknote size={20} /></div>
                     <div>
-                      <p className="text-xs text-slate-500">Collected today</p>
-                      <p className="mt-1 text-2xl font-extrabold text-white">{formatMoney(stats.todayCash)}</p>
+                      <p className="text-xs text-slate-500">Cash collected today</p>
+                      <p className="mt-1 text-2xl font-extrabold text-amber-300">{formatMoney(stats.todayCash)}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="glass-panel rounded-2xl border border-marine-800 p-5">
+                  <div className="flex items-center gap-3">
+                    <div className="rounded-xl bg-sky-500/10 p-2.5 text-sky-400"><QrCode size={20} /></div>
+                    <div>
+                      <p className="text-xs text-slate-500">Online collected today</p>
+                      <p className="mt-1 text-2xl font-extrabold text-sky-400">{formatMoney(stats.todayOnline)}</p>
                     </div>
                   </div>
                 </div>
@@ -609,7 +717,7 @@ const AgentDashboard = () => {
                       <p className="mt-1 text-2xl font-extrabold text-amber-400">{formatMoney(stats.pendingCash)}</p>
                     </div>
                   </div>
-                  <p className="mt-3 text-xs text-slate-500">This amount carries across days until marked submitted by your vendor.</p>
+                  <p className="mt-3 text-xs text-slate-500">Cash carries across days until marked submitted by your vendor.</p>
                 </div>
               </div>
 

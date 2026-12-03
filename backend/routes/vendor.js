@@ -12,6 +12,7 @@ const {
   getVendorPlans,
   deleteProduct,
   getAgents,
+  getAgentReport,
   createAgent,
   updateAgentStatus,
   deleteAgent,
@@ -48,6 +49,7 @@ router.get('/profit-loss', getProfitLossAnalytics);
 router.post('/expenses', checkSubscription, createExpense);
 router.put('/profile', updateProfile);
 router.get('/agents', getAgents);
+router.get('/agents/:agentId/report', getAgentReport);
 router.post('/agents', checkSubscription, createAgent);
 router.patch('/agents/:agentId/status', updateAgentStatus);
 router.delete('/agents/:agentId', deleteAgent);

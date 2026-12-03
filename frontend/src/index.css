@@ -87,6 +87,7 @@ body {
 .glass-panel h1, .glass-panel h2, .glass-panel h3, .glass-panel h4,
 .glass-panel-glow h1, .glass-panel-glow h2, .glass-panel-glow h3,
 main h1, main h2, main h3, main h4,
+header h1, header h2, header h3, header h4,
 aside h1, aside h2, aside h3, aside h4,
 .glass-panel .text-white,
 .glass-panel-glow .text-white,
@@ -132,9 +133,12 @@ button .text-white,
 .text-cyan-400 { color: #0284c7 !important; }
 .text-teal-400 { color: #0f766e !important; }
 .text-sky-400 { color: #0284c7 !important; }
+.text-sky-300 { color: #0369a1 !important; }
 .text-cyan-300 { color: #0369a1 !important; }
 .text-emerald-400 { color: #10b981 !important; }
+.text-emerald-300 { color: #047857 !important; }
 .text-rose-400 { color: #e11d48 !important; }
+.text-rose-300 { color: #be123c !important; }
 .text-amber-400 { color: #d97706 !important; }
 .text-amber-300 { color: #b45309 !important; }
 .text-slate-100 { color: #334155 !important; }
@@ -155,6 +159,7 @@ html.dark body {
 html.dark .glass-panel h1, html.dark .glass-panel h2, html.dark .glass-panel h3, html.dark .glass-panel h4,
 html.dark .glass-panel-glow h1, html.dark .glass-panel-glow h2, html.dark .glass-panel-glow h3,
 html.dark main h1, html.dark main h2, html.dark main h3, html.dark main h4,
+html.dark header h1, html.dark header h2, html.dark header h3, html.dark header h4,
 html.dark aside h1, html.dark aside h2, html.dark aside h3, html.dark aside h4,
 html.dark .glass-panel .text-white,
 html.dark .glass-panel-glow .text-white,
@@ -172,9 +177,12 @@ html.dark .text-slate-500 { color: #64748b !important; }
 html.dark .text-cyan-400 { color: #22d3ee !important; }
 html.dark .text-teal-400 { color: #2dd4bf !important; }
 html.dark .text-sky-400 { color: #38bdf8 !important; }
+html.dark .text-sky-300 { color: #7dd3fc !important; }
 html.dark .text-cyan-300 { color: #67e8f9 !important; }
 html.dark .text-emerald-400 { color: #34d399 !important; }
+html.dark .text-emerald-300 { color: #6ee7b7 !important; }
 html.dark .text-rose-400 { color: #fb7185 !important; }
+html.dark .text-rose-300 { color: #fda4af !important; }
 html.dark .text-amber-400 { color: #fbbf24 !important; }
 html.dark .text-amber-300 { color: #fcd34d !important; }
 
@@ -719,5 +727,22 @@ html.dark .bg-marine-950 {
 .customer-portal textarea:focus-visible {
   outline: 2px solid rgba(124,58,237,0.65) !important;
   outline-offset: 2px !important;
+}
+
+/* ---- Global popup modal scroll lock & inner scrolling ---- */
+body:has(.fixed.inset-0.z-50),
+body:has([role="dialog"]) {
+  overflow: hidden !important;
+}
+
+.fixed.inset-0.z-50 {
+  overscroll-behavior: contain;
+}
+
+.fixed.inset-0.z-50 > * {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 

@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { useAuth, API_URL } from '../context/AuthContext';
 import { loadRazorpayScript } from '../utils/loadRazorpayScript';
 import VendorAgentsPanel from '../components/VendorAgentsPanel';
@@ -281,6 +283,113 @@ const VendorDashboard = () => {
       fetchProfitLoss(profitLossTimeframe);
     }
   }, [activeTab, profitLossTimeframe, profitLossYear]);
+
+  const handleDownloadProfitLossPdf = () => {
+    if (!profitLossData) return;
+
+    const timeframeLabels = {
+      today: 'Today',
+      week: 'Last 1 Week',
+      month: 'Last 1 Month',
+      year: 'Last 1 Year',
+      chosenYear: `Year ${profitLossYear}`
+    };
+    const periodLabel = timeframeLabels[profitLossTimeframe] || profitLossTimeframe;
+    const summary = profitLossData.summary || {};
+    const formatRs = (val) => `Rs. ${Number(val || 0).toLocaleString('en-IN')}`;
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+    doc.setFontSize(18);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Profit & Loss Report', 14, 18);
+
+    doc.setFontSize(10);
+    doc.setTextColor(71, 85, 105);
+    doc.text(`Vendor: ${user?.name || 'Vendor'}`, 14, 25);
+    doc.text(`Period: ${periodLabel}`, 14, 30);
+    doc.text(`Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`, 14, 35);
+
+    autoTable(doc, {
+      startY: 42,
+      head: [['Summary Metric', 'Value']],
+      body: [
+        ['Total Sales Revenue', formatRs(summary.totalRevenue)],
+        ['Delivered Orders / Units Sold', `${summary.totalDeliveredOrders || 0} orders (${summary.totalUnitsSold || 0} units)`],
+        ['Cost of Goods Sold (COGS)', formatRs(summary.totalCOGS)],
+        ['Gross Profit (Sales - COGS)', formatRs(summary.totalGrossProfit)],
+        ['Operating Expenses', formatRs(summary.totalExpenses)],
+        ['Net Profit (Gross Profit - Expenses)', formatRs(summary.totalNetProfit)]
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: [14, 116, 144] },
+      styles: { fontSize: 9.5 }
+    });
+
+    const expenses = profitLossData.expenses || [];
+    autoTable(doc, {
+      startY: (doc.lastAutoTable?.finalY || 95) + 8,
+      head: [['Date', 'Expense Type', 'Name / Details', 'Amount']],
+      body: expenses.length > 0
+        ? expenses.map((exp) => [
+            new Date(exp.expenseDate).toLocaleDateString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric'
+            }),
+            exp.expenseType || '-',
+            exp.name || '-',
+            formatRs(exp.amount)
+          ])
+        : [['No operating expenses recorded in this period.', '', '', '']],
+      theme: 'striped',
+      headStyles: { fillColor: [190, 18, 60] },
+      styles: { fontSize: 8.5 }
+    });
+
+    const productsList = profitLossData.productBreakdown || [];
+    autoTable(doc, {
+      startY: (doc.lastAutoTable?.finalY || 130) + 8,
+      head: [['Product', 'Units Sold', 'Revenue', 'COGS', 'Gross Profit', 'Margin %']],
+      body: productsList.length > 0
+        ? productsList.map((prod) => [
+            prod.name || '-',
+            `${prod.unitsSold || 0}`,
+            formatRs(prod.revenue),
+            formatRs(prod.cogs),
+            formatRs(prod.profit),
+            `${prod.margin || 0}%`
+          ])
+        : [['No product deliveries in this period.', '', '', '', '', '']],
+      theme: 'striped',
+      headStyles: { fillColor: [15, 118, 110] },
+      styles: { fontSize: 8.5 }
+    });
+
+    const customersList = profitLossData.customerBreakdown || [];
+    autoTable(doc, {
+      startY: (doc.lastAutoTable?.finalY || 170) + 8,
+      head: [['Customer', 'Orders', 'Units', 'Revenue', 'COGS', 'Gross Profit', 'Margin %']],
+      body: customersList.length > 0
+        ? customersList.map((cust) => [
+            cust.phone ? `${cust.name} (${cust.phone})` : (cust.name || '-'),
+            `${cust.ordersCount || 0}`,
+            `${cust.unitsSold || 0}`,
+            formatRs(cust.revenue),
+            formatRs(cust.cogs),
+            formatRs(cust.profit),
+            `${cust.margin || 0}%`
+          ])
+        : [['No customer deliveries recorded in this period.', '', '', '', '', '', '']],
+      theme: 'striped',
+      headStyles: { fillColor: [30, 64, 175] },
+      styles: { fontSize: 8.5 }
+    });
+
+    const fileSuffix = profitLossTimeframe === 'chosenYear' ? `year-${profitLossYear}` : profitLossTimeframe;
+    doc.save(`profit-loss-report-${fileSuffix}-${getDateInputValue()}.pdf`);
+  };
 
   const handleOpenExpenseModal = () => {
     setExpenseType('Fuel');
@@ -2615,6 +2724,16 @@ const VendorDashboard = () => {
                 </div>
                 <button
                   type="button"
+                  onClick={handleDownloadProfitLossPdf}
+                  disabled={!profitLossData || profitLossLoading}
+                  className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  title="Download Profit & Loss Report as PDF"
+                >
+                  <Download size={16} />
+                  Download PDF
+                </button>
+                <button
+                  type="button"
                   onClick={handleOpenExpenseModal}
                   className="flex items-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-500 cursor-pointer"
                 >
@@ -3423,14 +3542,18 @@ const VendorDashboard = () => {
                       <th className="p-4">Cost (Rs)</th>
                       <th className="p-4">Delivery Agent</th>
                       <th className="p-4">Status</th>
-                      <th className="p-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-marine-800/40 text-sm">
                     {recentOrders.map((ord) => (
                       <tr key={ord._id} className="hover:bg-marine-card/30 transition-colors">
                         <td className="p-4 text-slate-400">
-                          <div>{new Date(ord.createdAt).toLocaleDateString()}</div>
+                          <div>{new Date(ord.status === 'delivered' && ord.deliveryDate ? ord.deliveryDate : ord.createdAt).toLocaleDateString()}</div>
+                          {ord.status === 'delivered' && ord.deliveryDate && (
+                            <div className="text-[10px] text-emerald-400 font-mono mt-0.5" title="Delivered Time">
+                              Delivered: {new Date(ord.deliveryDate).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          )}
                           {ord.deliverySlot && (
                             <div className="text-[10px] text-sky-400 font-mono mt-0.5" title="Requested Delivery Slot">
                               {ord.deliverySlot}
@@ -3466,56 +3589,38 @@ const VendorDashboard = () => {
                           Rs. {ord.totalAmount}
                         </td>
                         <td className="p-4">
-                          {ord.status === 'pending' ? (
-                            <select
-                              value={ord.deliveryAgentId?._id || ord.deliveryAgentId || ''}
-                              onChange={(event) => handleAssignAgent(ord._id, event.target.value)}
-                              disabled={!isSubActive || agents.filter((agent) => agent.isActive).length === 0}
-                              aria-label={`Assign delivery agent for order ${ord._id}`}
-                              className="bg-marine-950 border border-marine-800 rounded px-2 py-1 text-xs text-white disabled:opacity-50"
-                            >
-                              <option value="">Unassigned</option>
-                              {agents.filter((agent) => agent.isActive).map((agent) => (
-                                <option key={agent._id} value={agent._id}>
-                                  {agent.name}
-                                </option>
-                              ))}
-                            </select>
+                          {ord.status === 'delivered' ? (
+                            <div>
+                              <span className="text-xs font-semibold text-slate-300 block">
+                                {ord.deliveryAgentId?.name || 'Admin'}
+                              </span>
+                              {ord.deliveryDate && (
+                                <span className="text-[10px] text-emerald-400 font-mono block mt-0.5">
+                                  {new Date(ord.deliveryDate).toLocaleString('en-IN', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                  })}
+                                </span>
+                              )}
+                            </div>
                           ) : (
-                            <span className="text-xs text-slate-300">
-                              {ord.deliveryAgentId?.name || 'â€”'}
-                            </span>
+                            <span className="text-xs text-slate-300">{'\u2014'}</span>
                           )}
                         </td>
                         <td className="p-4">
-                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
-                            ord.status === 'delivered'
-                              ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400'
-                              : ord.status === 'cancelled'
-                              ? 'bg-rose-500/10 border border-rose-500/30 text-rose-400'
-                              : 'bg-amber-500/10 border border-amber-500/30 text-amber-400'
-                          }`}>
-                            {ord.status.toUpperCase()}
-                          </span>
-                        </td>
-                        <td className="p-4 text-right">
-                          {ord.status === 'pending' ? (
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => {
-                                  setProcessingOrder(ord);
-                                  setReqDeliveredQty(ord.products.reduce((sum, p) => sum + (p.quantity || 0), 0));
-                                  setReqReturnedQty(0);
-                                  setReqPaymentMethod('due');
-                                  setReqPaymentAmount(0);
-                                  setShowProcessModal(true);
-                                }}
-                                disabled={!isSubActive}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold cursor-pointer transition-colors disabled:opacity-40"
-                                title="Fulfill & Deliver Order"
-                              >
-                                Deliver
-                              </button>
+                          <div className="flex flex-col items-start gap-1.5">
+                            <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                              ord.status === 'delivered'
+                                ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400'
+                                : ord.status === 'cancelled'
+                                ? 'bg-rose-500/10 border border-rose-500/30 text-rose-400'
+                                : 'bg-amber-500/10 border border-amber-500/30 text-amber-400'
+                            }`}>
+                              {ord.status.toUpperCase()}
+                            </span>
+                            {ord.status === 'pending' && (
                               <button
                                 onClick={() => {
                                   if (window.confirm(`Cancel order #${ord._id.slice(-6)} for ${ord.customerId?.name || 'customer'}?`)) {
@@ -3523,34 +3628,19 @@ const VendorDashboard = () => {
                                   }
                                 }}
                                 disabled={!isSubActive}
-                                className="px-2.5 py-1 bg-rose-600/20 border border-rose-500/30 hover:bg-rose-600 text-rose-300 hover:text-white rounded text-xs font-semibold cursor-pointer transition-colors disabled:opacity-40"
+                                className="px-2 py-0.5 bg-rose-600/20 border border-rose-500/30 hover:bg-rose-600 text-rose-300 hover:text-white rounded text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-40"
                                 title="Cancel Order"
                               >
                                 Cancel
                               </button>
-                            </div>
-                          ) : ord.status === 'delivered' ? (
-                            <button
-                              onClick={() => {
-                                if (window.confirm(`Cancel delivered order #${ord._id.slice(-6)}? This will restock items and reverse customer balance.`)) {
-                                  handleProcessOrder(ord._id, 'cancelled');
-                                }
-                              }}
-                              disabled={!isSubActive}
-                              className="px-2 py-0.5 text-[10px] text-slate-400 hover:text-rose-400 hover:underline cursor-pointer disabled:opacity-40"
-                              title="Cancel & Restock Order"
-                            >
-                              Cancel Order
-                            </button>
-                          ) : (
-                            <span className="text-xs text-slate-500">â€”</span>
-                          )}
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
                     {recentOrders.length === 0 && (
                       <tr>
-                        <td colSpan="8" className="p-8 text-center text-slate-500">
+                        <td colSpan="7" className="p-8 text-center text-slate-500">
                           No delivery despatches logged yet.
                         </td>
                       </tr>
@@ -3604,15 +3694,6 @@ const VendorDashboard = () => {
                 .filter((p) => p.paymentMethod === 'online')
                 .reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
-              const adminTodayPayments = todayPayments.filter((p) => !p.collectedByAgentId);
-              const adminTodayCash = adminTodayPayments
-                .filter((p) => p.paymentMethod === 'cash')
-                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-              const adminTodayOnline = adminTodayPayments
-                .filter((p) => p.paymentMethod === 'online')
-                .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-              const adminTodayTotal = adminTodayPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-
               return (
                 <div className="space-y-4">
                   {/* Overall Today Collection Card */}
@@ -3644,75 +3725,6 @@ const VendorDashboard = () => {
                         </div>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Agent-Wise Today Collection Cards (1 card per agent + Admin Direct) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {agents.map((agent) => {
-                      const agentToday = todayPayments.filter(
-                        (p) => (p.collectedByAgentId?._id || p.collectedByAgentId) === agent._id
-                      );
-                      const cashAmt = agentToday
-                        .filter((p) => p.paymentMethod === 'cash')
-                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-                      const onlineAmt = agentToday
-                        .filter((p) => p.paymentMethod === 'online')
-                        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
-                      const totalAmt = agentToday.reduce((sum, p) => sum + Number(p.amount || 0), 0);
-
-                      return (
-                        <div
-                          key={agent._id}
-                          className="glass-panel p-4 rounded-2xl border border-marine-800 hover:border-sky-500/30 transition-colors flex flex-col justify-between gap-3"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <h3 className="text-sm font-bold text-white truncate" title={agent.name}>
-                                {agent.name}
-                              </h3>
-                              <p className="text-[11px] text-slate-400 font-mono">{agent.phone}</p>
-                            </div>
-                            <span className="text-sm font-extrabold text-emerald-400 font-mono shrink-0">
-                              Rs. {totalAmt.toLocaleString('en-IN')}
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 text-xs">
-                            <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
-                              <span className="text-[10px] font-semibold uppercase text-amber-400 block">Cash</span>
-                              <span className="font-bold text-white font-mono">Rs. {cashAmt.toLocaleString('en-IN')}</span>
-                            </div>
-                            <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
-                              <span className="text-[10px] font-semibold uppercase text-sky-400 block">Online</span>
-                              <span className="font-bold text-white font-mono">Rs. {onlineAmt.toLocaleString('en-IN')}</span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {adminTodayTotal > 0 && (
-                      <div className="glass-panel p-4 rounded-2xl border border-emerald-500/20 flex flex-col justify-between gap-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <h3 className="text-sm font-bold text-emerald-300 truncate">Admin / Direct</h3>
-                            <p className="text-[11px] text-slate-400">Vendor &amp; Portal Online</p>
-                          </div>
-                          <span className="text-sm font-extrabold text-emerald-400 font-mono shrink-0">
-                            Rs. {adminTodayTotal.toLocaleString('en-IN')}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
-                            <span className="text-[10px] font-semibold uppercase text-amber-400 block">Cash</span>
-                            <span className="font-bold text-white font-mono">Rs. {adminTodayCash.toLocaleString('en-IN')}</span>
-                          </div>
-                          <div className="rounded-lg bg-marine-950/60 border border-marine-800 px-2.5 py-2">
-                            <span className="text-[10px] font-semibold uppercase text-sky-400 block">Online</span>
-                            <span className="font-bold text-white font-mono">Rs. {adminTodayOnline.toLocaleString('en-IN')}</span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </div>
               );
@@ -4605,6 +4617,56 @@ const VendorDashboard = () => {
           URL.revokeObjectURL(url);
         };
 
+        const handleDownloadReportPdf = () => {
+          const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+          const formatRs = (val) => `Rs. ${Number(val || 0).toLocaleString('en-IN')}`;
+
+          doc.setFontSize(18);
+          doc.setTextColor(15, 23, 42);
+          doc.text('Daily Stock, Purchases & Sales Report', 14, 18);
+
+          doc.setFontSize(10);
+          doc.setTextColor(71, 85, 105);
+          doc.text(`Vendor: ${user?.name || 'Vendor'}`, 14, 25);
+          doc.text(`Report Date: ${selectedDate}`, 14, 30);
+          doc.text(`Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`, 14, 35);
+
+          autoTable(doc, {
+            startY: 42,
+            head: [['Summary', 'Value']],
+            body: [
+              ['Opening Stock -> Closing Stock', `${totalOpeningStock} -> ${totalClosingStock} (Live Today: ${totalCurrentStock} units)`],
+              ['Purchases (Inward)', `+${totalPurchasedQty} units | Spend: ${formatRs(totalPurchasedSpend)} (${dayPurchases.length} bills)`],
+              ['Sell / Delivered (Outward)', `${totalSoldQty} units | Revenue: ${formatRs(totalSoldRevenue)} (${dayDeliveredOrders.length} orders)`]
+            ],
+            theme: 'grid',
+            headStyles: { fillColor: [14, 116, 144] },
+            styles: { fontSize: 9 }
+          });
+
+          autoTable(doc, {
+            startY: (doc.lastAutoTable?.finalY || 75) + 8,
+            head: [['Product', 'Opening', 'Purchased (+)', 'Purchase Spend', 'Sold (-)', 'Sales Revenue', 'Closing', 'Live Stock']],
+            body: reportRows.length > 0
+              ? reportRows.map((r) => [
+                  r.name || '-',
+                  `${r.openingStock}`,
+                  `+${r.purchasedQty}`,
+                  formatRs(r.purchasedAmount),
+                  `${r.soldQty}`,
+                  formatRs(r.soldAmount),
+                  `${r.closingStock}`,
+                  `${r.currentStock}`
+                ])
+              : [['No products found.', '', '', '', '', '', '', '']],
+            theme: 'striped',
+            headStyles: { fillColor: [15, 118, 110] },
+            styles: { fontSize: 8 }
+          });
+
+          doc.save(`daily-stock-purchase-sell-report_${selectedDate}.pdf`);
+        };
+
         const todayStr = getDateInputValue();
         const yesterdayDate = new Date();
         yesterdayDate.setDate(yesterdayDate.getDate() - 1);
@@ -4766,6 +4828,14 @@ const VendorDashboard = () => {
 
               {/* Footer Actions */}
               <div className="flex flex-wrap gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleDownloadReportPdf}
+                  className="flex-1 min-w-[150px] py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-semibold text-sm cursor-pointer transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <Download size={16} />
+                  Download PDF
+                </button>
                 <button
                   type="button"
                   onClick={handleDownloadReportCsv}
@@ -5417,7 +5487,7 @@ const VendorDashboard = () => {
                   </div>
                   {Number(custProdPriceInput) < Number(selectedProdForCustomPricing.purchasePrice || 0) && (
                     <p className="text-rose-400 text-[11px] font-semibold">
-                      âš ï¸ Warning: Selling price is below your purchase cost (Rs. {selectedProdForCustomPricing.purchasePrice || 0}).
+                      Warning: Selling price is below your purchase cost (Rs. {selectedProdForCustomPricing.purchasePrice || 0}).
                     </p>
                   )}
                 </div>

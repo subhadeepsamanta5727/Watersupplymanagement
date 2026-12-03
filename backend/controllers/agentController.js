@@ -20,14 +20,27 @@ exports.getDashboard = async (req, res) => {
       return res.status(404).json({ success: false, message: 'The vendor assigned to this agent could not be found.' });
     }
 
-    const query = { vendorId, status: 'pending' };
+    const now = new Date();
+    const query = {
+      vendorId,
+      status: 'pending',
+      $and: [
+        {
+          $or: [
+            { scheduledDeliveryDate: null },
+            { scheduledDeliveryDate: { $exists: false } },
+            { scheduledDeliveryDate: { $lte: now } }
+          ]
+        }
+      ]
+    };
     const scope = req.query.scope;
     if (scope === 'mine') {
       query.deliveryAgentId = agentId;
     } else if (scope === 'unassigned') {
-      query.$or = [{ deliveryAgentId: null }, { deliveryAgentId: { $exists: false } }];
+      query.$and.push({ $or: [{ deliveryAgentId: null }, { deliveryAgentId: { $exists: false } }] });
     } else if (scope === 'available') {
-      query.$or = [{ deliveryAgentId: null }, { deliveryAgentId: agentId }, { deliveryAgentId: { $exists: false } }];
+      query.$and.push({ $or: [{ deliveryAgentId: null }, { deliveryAgentId: agentId }, { deliveryAgentId: { $exists: false } }] });
     }
     const pagination = parsePagination(req.query);
     let orderQuery = Order.find(query)
@@ -75,7 +88,7 @@ exports.getDashboard = async (req, res) => {
         { $match: {
           vendorId,
           collectedByAgentId: agentId,
-          paymentMethod: 'cash',
+          paymentMethod: { $in: ['cash', 'online'] },
           status: 'captured'
         } },
         {
@@ -84,7 +97,28 @@ exports.getDashboard = async (req, res) => {
             todayCash: {
               $sum: {
                 $cond: [
-                  { $and: [{ $gte: ['$paymentDate', start] }, { $lt: ['$paymentDate', end] }] },
+                  {
+                    $and: [
+                      { $eq: ['$paymentMethod', 'cash'] },
+                      { $gte: ['$paymentDate', start] },
+                      { $lt: ['$paymentDate', end] }
+                    ]
+                  },
+                  '$amount',
+                  0
+                ]
+              }
+            },
+            todayOnline: {
+              $sum: {
+                $cond: [
+                  {
+                    $and: [
+                      { $eq: ['$paymentMethod', 'online'] },
+                      { $gte: ['$paymentDate', start] },
+                      { $lt: ['$paymentDate', end] }
+                    ]
+                  },
                   '$amount',
                   0
                 ]
@@ -93,7 +127,12 @@ exports.getDashboard = async (req, res) => {
             pendingCash: {
               $sum: {
                 $cond: [
-                  { $eq: [{ $ifNull: ['$agentSettlementId', null] }, null] },
+                  {
+                    $and: [
+                      { $eq: ['$paymentMethod', 'cash'] },
+                      { $eq: [{ $ifNull: ['$agentSettlementId', null] }, null] }
+                    ]
+                  },
                   '$amount',
                   0
                 ]
@@ -144,6 +183,7 @@ exports.getDashboard = async (req, res) => {
           completedToday,
           jarsCollectedToday: jarsCollectedToday[0]?.total || 0,
           todayCash: paymentTotals[0]?.todayCash || 0,
+          todayOnline: paymentTotals[0]?.todayOnline || 0,
           pendingCash: paymentTotals[0]?.pendingCash || 0
         },
         settlements: latestSettlements

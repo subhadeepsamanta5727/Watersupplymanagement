@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { CheckCircle, IndianRupee, Phone, Plus, RefreshCw, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { CheckCircle, Download, FileText, IndianRupee, Phone, Plus, RefreshCw, Trash2, UserPlus, Users, X } from 'lucide-react';
 
 const hasUnsettledBalances = (agent) => Number(agent.pendingCash || 0) > 0 || Number(agent.pendingJars || 0) > 0;
 
@@ -16,6 +18,135 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
   const [updatingAgentId, setUpdatingAgentId] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportAgentId, setReportAgentId] = useState('');
+  const [reportTimeframe, setReportTimeframe] = useState('today');
+  const [reportData, setReportData] = useState(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState('');
+
+  const fetchAgentReport = async (agentId, timeframe) => {
+    if (!agentId) return;
+    setReportLoading(true);
+    setReportError('');
+    try {
+      const res = await authFetch(`/vendor/agents/${agentId}/report?timeframe=${timeframe}`);
+      if (res?.success) {
+        setReportData(res.data);
+      } else {
+        setReportError(res?.message || 'Could not load agent report.');
+        setReportData(null);
+      }
+    } catch {
+      setReportError('Connection failure while loading agent report.');
+      setReportData(null);
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (showReportModal && reportAgentId) {
+      fetchAgentReport(reportAgentId, reportTimeframe);
+    }
+  }, [showReportModal, reportAgentId, reportTimeframe]);
+
+  const handleOpenReportModal = () => {
+    const defaultAgentId = reportAgentId && agents.some((a) => a._id === reportAgentId)
+      ? reportAgentId
+      : (agents[0]?._id || '');
+    setReportAgentId(defaultAgentId);
+    setReportTimeframe('today');
+    setReportError('');
+    setShowReportModal(true);
+  };
+
+  const handleDownloadAgentReportPdf = () => {
+    if (!reportData) return;
+    const timeframeLabels = {
+      today: 'Today',
+      yesterday: 'Yesterday',
+      month: 'This Month'
+    };
+    const periodLabel = timeframeLabels[reportData.timeframe] || reportData.timeframe;
+    const formatRs = (val) => `Rs. ${Number(val || 0).toLocaleString('en-IN')}`;
+    const summary = reportData.summary || {};
+    const rows = reportData.dailyBreakdown || [];
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    doc.setFontSize(18);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Delivery Agent Report', 14, 18);
+
+    doc.setFontSize(10);
+    doc.setTextColor(71, 85, 105);
+    doc.text(`Agent: ${reportData.agent?.name || 'Agent'} (${reportData.agent?.phone || ''})`, 14, 25);
+    doc.text(`Period: ${periodLabel}`, 14, 30);
+    doc.text(`Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}`, 14, 35);
+
+    autoTable(doc, {
+      startY: 42,
+      head: [['Summary Metric', 'Total']],
+      body: [
+        ['Submitted Deliveries', `${summary.totalDeliveries || 0}`],
+        ['Jars Delivered', `${summary.totalJarsDelivered || 0}`],
+        ['Returned Jars', `${summary.totalJarsReturned || 0}`],
+        ['Cash Collection', formatRs(summary.totalCashCollection)],
+        ['Online Collection', formatRs(summary.totalOnlineCollection)],
+        ['Total Collection', formatRs(summary.totalCollection)]
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: [14, 116, 144] },
+      styles: { fontSize: 9.5 }
+    });
+
+    autoTable(doc, {
+      startY: (doc.lastAutoTable?.finalY || 95) + 8,
+      head: [['Date', 'Deliveries', 'Jars Delivered', 'Returned Jars', 'Cash', 'Online', 'Total Collection']],
+      body: rows.length > 0
+        ? rows.map((day) => [
+            day.label,
+            `${day.deliveries}`,
+            `${day.jarsDelivered}`,
+            `${day.jarsReturned}`,
+            formatRs(day.cashCollection),
+            formatRs(day.onlineCollection),
+            formatRs(day.totalCollection)
+          ])
+        : [['No deliveries or collections recorded in this period.', '', '', '', '', '', '']],
+      theme: 'striped',
+      headStyles: { fillColor: [15, 118, 110] },
+      styles: { fontSize: 8.5 }
+    });
+
+    const safeAgentName = (reportData.agent?.name || 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+    const detailedRows = rows.flatMap((day) =>
+      (day.deliveriesList || []).map((del) => [
+        `${day.label} ${del.timeLabel || ''}`.trim(),
+        del.customerPhone ? `${del.customerName}\n(${del.customerPhone})` : del.customerName,
+        del.deliveryAddress || '-',
+        del.productsSummary || '-',
+        `Del: ${del.jarsDelivered} | Ret: ${del.jarsReturned}`,
+        del.paymentMode,
+        formatRs(del.cashCollected + del.onlineCollected),
+        formatRs(del.totalAmount)
+      ])
+    );
+
+    autoTable(doc, {
+      startY: (doc.lastAutoTable?.finalY || 135) + 8,
+      head: [['Date / Time', 'Customer', 'Address', 'Items', 'Jars', 'Mode', 'Collected', 'Order Total']],
+      body: detailedRows.length > 0
+        ? detailedRows
+        : [['No detailed deliveries recorded in this period.', '', '', '', '', '', '', '']],
+      theme: 'striped',
+      headStyles: { fillColor: [30, 64, 175] },
+      styles: { fontSize: 7.5 }
+    });
+
+    doc.save(`agent-report-${safeAgentName}-${reportData.timeframe}.pdf`);
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -167,25 +298,6 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
     });
   };
 
-  const promptSubmitCollection = (agent) => {
-    setConfirmAction({
-      title: 'Confirm Cash Handover',
-      message: `Confirm that you have physically received ₹${Number(agent.pendingCash).toFixed(2)} cash from ${agent.name}?`,
-      confirmLabel: 'Confirm Received',
-      onConfirm: () => submitCollection(agent)
-    });
-  };
-
-  const promptSubmitJarCollection = (agent) => {
-    const jarCount = Number(agent.pendingJars || 0);
-    setConfirmAction({
-      title: 'Confirm Empty Jar Handover',
-      message: `Confirm that you have physically received ${jarCount} empty jars from ${agent.name}?`,
-      confirmLabel: 'Confirm Received',
-      onConfirm: () => submitJarCollection(agent)
-    });
-  };
-
   const refreshAgents = async () => {
     setRefreshing(true);
     setError('');
@@ -215,6 +327,15 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
             Create agents for your vendor account. All agents share the open delivery board and can claim work.
           </p>
         </div>
+        <button
+          type="button"
+          onClick={handleOpenReportModal}
+          disabled={agents.length === 0}
+          className="inline-flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-sm font-semibold text-sky-400 hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+        >
+          <FileText size={16} />
+          Agent Report
+        </button>
         <button
           type="button"
           onClick={() => { setError(''); setSuccess(''); setShowCreateModal(true); }}
@@ -253,7 +374,7 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
             role="dialog"
             aria-modal="true"
             aria-labelledby="create-agent-title"
-            className="glass-panel-glow w-full max-w-lg rounded-2xl border border-sky-500/30 p-6"
+            className="glass-panel-glow w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border border-sky-500/30 p-6"
           >
             <div className="mb-5 flex items-center justify-between gap-4">
               <h2 id="create-agent-title" className="flex items-center gap-2 text-lg font-bold text-white">
@@ -409,7 +530,7 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
-                    onClick={() => promptSubmitCollection(agent)}
+                    onClick={() => submitCollection(agent)}
                     disabled={submittingAgentId === agent._id || Number(agent.pendingCash || 0) <= 0}
                     className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                   >
@@ -418,7 +539,7 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
                   </button>
                   <button
                     type="button"
-                    onClick={() => promptSubmitJarCollection(agent)}
+                    onClick={() => submitJarCollection(agent)}
                     disabled={submittingJarAgentId === agent._id || Number(agent.pendingJars || 0) <= 0}
                     className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                   >
@@ -448,6 +569,255 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
           </ul>
         )}
       </div>
+
+      {showReportModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowReportModal(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="agent-report-title"
+            className="glass-panel-glow w-full max-w-4xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-sky-500/30 p-6 space-y-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-marine-800 pb-4">
+              <div className="flex items-center gap-2.5">
+                <FileText size={20} className="text-sky-400" />
+                <h2 id="agent-report-title" className="text-lg font-bold text-white">
+                  Delivery Agent Report
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReportModal(false)}
+                aria-label="Close report"
+                className="rounded-lg p-2 text-slate-400 hover:bg-marine-800 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="text-xs font-semibold text-slate-400 flex items-center gap-2">
+                  Agent:
+                  <select
+                    value={reportAgentId}
+                    onChange={(event) => setReportAgentId(event.target.value)}
+                    className="rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white focus:border-sky-500 focus:outline-none"
+                  >
+                    {agents.map((agent) => (
+                      <option key={agent._id} value={agent._id}>
+                        {agent.name} ({agent.phone})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="flex items-center gap-1 rounded-xl border border-marine-800 bg-marine-card p-1">
+                  {[
+                    { key: 'today', label: 'Today' },
+                    { key: 'yesterday', label: 'Yesterday' },
+                    { key: 'month', label: 'This Month' }
+                  ].map((tf) => (
+                    <button
+                      key={tf.key}
+                      type="button"
+                      onClick={() => setReportTimeframe(tf.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        reportTimeframe === tf.key
+                          ? 'bg-sky-600 text-white'
+                          : 'text-slate-400 hover:bg-marine-800/60 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {tf.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDownloadAgentReportPdf}
+                disabled={!reportData || reportLoading}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              >
+                <Download size={16} />
+                Download PDF
+              </button>
+            </div>
+
+            {reportError && (
+              <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
+                {reportError}
+              </div>
+            )}
+
+            {reportLoading ? (
+              <div className="py-12 text-center text-sm text-slate-400">
+                Loading agent report...
+              </div>
+            ) : reportData && (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                  <div className="rounded-xl border border-marine-800 bg-marine-card/60 p-3">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Deliveries</span>
+                    <span className="mt-1 block text-xl font-extrabold text-white">
+                      {reportData.summary?.totalDeliveries || 0}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-marine-800 bg-marine-card/60 p-3">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Jars Delivered</span>
+                    <span className="mt-1 block text-xl font-extrabold text-cyan-400">
+                      {reportData.summary?.totalJarsDelivered || 0}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-marine-800 bg-marine-card/60 p-3">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Returned Jars</span>
+                    <span className="mt-1 block text-xl font-extrabold text-amber-400">
+                      {reportData.summary?.totalJarsReturned || 0}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-marine-800 bg-marine-card/60 p-3">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Cash Collection</span>
+                    <span className="mt-1 block text-xl font-extrabold text-amber-300 font-mono">
+                      Rs. {Number(reportData.summary?.totalCashCollection || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-marine-800 bg-marine-card/60 p-3">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block">Online Collection</span>
+                    <span className="mt-1 block text-xl font-extrabold text-sky-400 font-mono">
+                      Rs. {Number(reportData.summary?.totalOnlineCollection || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+                    <span className="text-[10px] font-bold uppercase text-emerald-400 block">Total Collection</span>
+                    <span className="mt-1 block text-xl font-extrabold text-emerald-400 font-mono">
+                      Rs. {Number(reportData.summary?.totalCollection || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto rounded-xl border border-marine-800">
+                  <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="bg-marine-card border-b border-marine-800 text-xs font-bold uppercase tracking-wider text-slate-400">
+                        <th className="p-3.5">Date</th>
+                        <th className="p-3.5">Deliveries</th>
+                        <th className="p-3.5">Jars Delivered</th>
+                        <th className="p-3.5">Returned Jars</th>
+                        <th className="p-3.5">Cash</th>
+                        <th className="p-3.5">Online</th>
+                        <th className="p-3.5 text-right">Total Collection</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-marine-800/40">
+                      {(reportData.dailyBreakdown || []).map((day) => (
+                        <tr key={day.date} className="hover:bg-marine-card/30">
+                          <td className="p-3.5 font-semibold text-white">{day.label}</td>
+                          <td className="p-3.5 text-slate-300">{day.deliveries}</td>
+                          <td className="p-3.5 text-cyan-400 font-semibold">{day.jarsDelivered}</td>
+                          <td className="p-3.5 text-amber-400 font-semibold">{day.jarsReturned}</td>
+                          <td className="p-3.5 text-amber-300 font-mono">Rs. {Number(day.cashCollection).toLocaleString('en-IN')}</td>
+                          <td className="p-3.5 text-sky-400 font-mono">Rs. {Number(day.onlineCollection).toLocaleString('en-IN')}</td>
+                          <td className="p-3.5 text-right font-extrabold text-emerald-400 font-mono">
+                            Rs. {Number(day.totalCollection).toLocaleString('en-IN')}
+                          </td>
+                        </tr>
+                      ))}
+                      {(!reportData.dailyBreakdown || reportData.dailyBreakdown.length === 0) && (
+                        <tr>
+                          <td colSpan="7" className="p-8 text-center text-slate-500">
+                            No deliveries or collections recorded for this agent in the selected period.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Day-Wise Detailed Deliveries (To Whom, Items, Jars, Collection) */}
+                <div className="space-y-3">
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                    Day-Wise Delivery Details
+                  </h3>
+                  {(reportData.dailyBreakdown || []).some((day) => (day.deliveriesList || []).length > 0) ? (
+                    (reportData.dailyBreakdown || []).map((day) => {
+                      if (!day.deliveriesList || day.deliveriesList.length === 0) return null;
+                      return (
+                        <div key={`details-${day.date}`} className="rounded-xl border border-marine-800 overflow-hidden">
+                          <div className="bg-marine-card px-4 py-2.5 border-b border-marine-800 flex items-center justify-between text-xs">
+                            <span className="font-bold text-white">{day.label}</span>
+                            <span className="text-slate-400">
+                              {day.deliveries} deliver{day.deliveries === 1 ? 'y' : 'ies'} &middot; Cash: Rs. {Number(day.cashCollection).toLocaleString('en-IN')} &middot; Online: Rs. {Number(day.onlineCollection).toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="overflow-x-auto">
+                            <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                              <thead>
+                                <tr className="border-b border-marine-800/70 text-[11px] font-bold uppercase text-slate-400 bg-marine-950/30">
+                                  <th className="p-3">Time</th>
+                                  <th className="p-3">Customer (To Whom)</th>
+                                  <th className="p-3">Items</th>
+                                  <th className="p-3">Jars</th>
+                                  <th className="p-3">Mode</th>
+                                  <th className="p-3">Collected</th>
+                                  <th className="p-3 text-right">Order Total</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-marine-800/40">
+                                {day.deliveriesList.map((del) => (
+                                  <tr key={del._id} className="hover:bg-marine-card/30">
+                                    <td className="p-3 text-slate-400 whitespace-nowrap">{del.timeLabel}</td>
+                                    <td className="p-3">
+                                      <div className="font-semibold text-white">{del.customerName}</div>
+                                      {del.customerPhone && <div className="text-[11px] text-slate-400">{del.customerPhone}</div>}
+                                      {del.deliveryAddress && <div className="text-[11px] text-slate-500 truncate max-w-[220px]" title={del.deliveryAddress}>{del.deliveryAddress}</div>}
+                                      {del.deliveryNotes && <div className="text-[10px] text-amber-300 mt-0.5">{del.deliveryNotes}</div>}
+                                    </td>
+                                    <td className="p-3 text-slate-300">{del.productsSummary || '—'}</td>
+                                    <td className="p-3 font-mono text-slate-300 whitespace-nowrap">
+                                      Del: {del.jarsDelivered} | Ret: {del.jarsReturned}
+                                    </td>
+                                    <td className="p-3">
+                                      <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${
+                                        del.paymentMode === 'CASH'
+                                          ? 'bg-amber-500/10 text-amber-300 border border-amber-500/20'
+                                          : del.paymentMode === 'ONLINE'
+                                          ? 'bg-sky-500/10 text-sky-400 border border-sky-500/20'
+                                          : 'bg-slate-500/10 text-slate-400 border border-slate-500/20'
+                                      }`}>
+                                        {del.paymentMode}
+                                      </span>
+                                    </td>
+                                    <td className="p-3 font-mono font-bold text-emerald-400">
+                                      Rs. {Number(del.cashCollected + del.onlineCollected).toLocaleString('en-IN')}
+                                    </td>
+                                    <td className="p-3 text-right font-mono font-bold text-white">
+                                      Rs. {Number(del.totalAmount).toLocaleString('en-IN')}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="rounded-xl border border-marine-800 p-6 text-center text-xs text-slate-500">
+                      No delivered orders recorded for this agent in the selected period.
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {confirmAction && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">

@@ -618,6 +618,195 @@ exports.getAgents = async (req, res) => {
   }
 };
 
+exports.getAgentReport = async (req, res) => {
+  try {
+    const { agentId } = req.params;
+    const timeframe = ['today', 'yesterday', 'month'].includes(req.query.timeframe)
+      ? req.query.timeframe
+      : 'today';
+
+    if (!mongoose.Types.ObjectId.isValid(agentId)) {
+      return res.status(400).json({ success: false, message: 'Invalid agent ID' });
+    }
+
+    const agent = await User.findOne({ _id: agentId, vendorId: req.user._id, role: 'agent' })
+      .select('name phone isActive')
+      .lean();
+    if (!agent) {
+      return res.status(404).json({ success: false, message: 'Delivery agent not found' });
+    }
+
+    const { start: todayStart, end: todayEnd } = getIndiaDayBounds();
+    let rangeStart = todayStart;
+    let rangeEnd = todayEnd;
+
+    if (timeframe === 'yesterday') {
+      rangeStart = new Date(todayStart.getTime() - 24 * 60 * 60 * 1000);
+      rangeEnd = todayStart;
+    } else if (timeframe === 'month') {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit'
+      }).formatToParts(new Date());
+      const vals = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+      rangeStart = new Date(`${vals.year}-${vals.month}-01T00:00:00+05:30`);
+      rangeEnd = todayEnd;
+    }
+
+    const toIndiaDateKey = (dateVal) => new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date(dateVal));
+
+    const [orders, payments] = await Promise.all([
+      Order.find({
+        vendorId: req.user._id,
+        deliveryAgentId: agent._id,
+        status: 'delivered',
+        deliveryDate: { $gte: rangeStart, $lt: rangeEnd }
+      })
+        .populate('customerId', 'name phone address')
+        .select('customerId deliveryDate deliveryAddress deliverySlot deliveryNotes products bottlesDelivered bottlesReturned totalAmount')
+        .sort({ deliveryDate: -1 })
+        .lean(),
+      Payment.find({
+        vendorId: req.user._id,
+        collectedByAgentId: agent._id,
+        status: 'captured',
+        paymentMethod: { $in: ['cash', 'online'] },
+        paymentDate: { $gte: rangeStart, $lt: rangeEnd }
+      })
+        .select('orderId paymentDate paymentMethod amount')
+        .lean()
+    ]);
+
+    const paymentsByOrder = new Map();
+    for (const pay of payments) {
+      if (!pay.orderId) continue;
+      const oid = pay.orderId.toString();
+      if (!paymentsByOrder.has(oid)) {
+        paymentsByOrder.set(oid, { cash: 0, online: 0, methods: new Set() });
+      }
+      const pEntry = paymentsByOrder.get(oid);
+      const amt = Number(pay.amount || 0);
+      if (pay.paymentMethod === 'cash') pEntry.cash += amt;
+      if (pay.paymentMethod === 'online') pEntry.online += amt;
+      pEntry.methods.add(pay.paymentMethod);
+    }
+
+    const dayMap = new Map();
+    const ensureDay = (dateKey) => {
+      if (!dayMap.has(dateKey)) {
+        const displayDate = new Date(`${dateKey}T00:00:00+05:30`).toLocaleDateString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric'
+        });
+        dayMap.set(dateKey, {
+          date: dateKey,
+          label: displayDate,
+          deliveries: 0,
+          jarsDelivered: 0,
+          jarsReturned: 0,
+          cashCollection: 0,
+          onlineCollection: 0,
+          totalCollection: 0,
+          deliveriesList: []
+        });
+      }
+      return dayMap.get(dateKey);
+    };
+
+    for (const ord of orders) {
+      if (!ord.deliveryDate) continue;
+      const entry = ensureDay(toIndiaDateKey(ord.deliveryDate));
+      entry.deliveries += 1;
+      entry.jarsDelivered += Number(ord.bottlesDelivered || 0);
+      entry.jarsReturned += Number(ord.bottlesReturned || 0);
+
+      const orderPay = paymentsByOrder.get(ord._id.toString());
+      const cashCollected = orderPay?.cash || 0;
+      const onlineCollected = orderPay?.online || 0;
+      const paymentMode = orderPay
+        ? Array.from(orderPay.methods).map((m) => m.toUpperCase()).join(' / ')
+        : 'DUE';
+
+      const productsSummary = (ord.products || [])
+        .map((p) => `${p.deliveredQuantity ?? p.quantity ?? 0}x ${p.name}`)
+        .join(', ');
+
+      entry.deliveriesList.push({
+        _id: ord._id,
+        deliveryDate: ord.deliveryDate,
+        timeLabel: new Date(ord.deliveryDate).toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit'
+        }),
+        customerName: ord.customerId?.name || 'Customer',
+        customerPhone: ord.customerId?.phone || '',
+        deliveryAddress: ord.deliveryAddress || ord.customerId?.address || '',
+        productsSummary,
+        jarsDelivered: Number(ord.bottlesDelivered || 0),
+        jarsReturned: Number(ord.bottlesReturned || 0),
+        totalAmount: Number(ord.totalAmount || 0),
+        paymentMode,
+        cashCollected,
+        onlineCollected,
+        deliveryNotes: ord.deliveryNotes || ''
+      });
+    }
+
+    for (const pay of payments) {
+      if (!pay.paymentDate) continue;
+      const entry = ensureDay(toIndiaDateKey(pay.paymentDate));
+      const amt = Number(pay.amount || 0);
+      if (pay.paymentMethod === 'cash') {
+        entry.cashCollection += amt;
+      } else if (pay.paymentMethod === 'online') {
+        entry.onlineCollection += amt;
+      }
+      entry.totalCollection = entry.cashCollection + entry.onlineCollection;
+    }
+
+    const dailyBreakdown = Array.from(dayMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+    const summary = dailyBreakdown.reduce(
+      (acc, day) => ({
+        totalDeliveries: acc.totalDeliveries + day.deliveries,
+        totalJarsDelivered: acc.totalJarsDelivered + day.jarsDelivered,
+        totalJarsReturned: acc.totalJarsReturned + day.jarsReturned,
+        totalCashCollection: acc.totalCashCollection + day.cashCollection,
+        totalOnlineCollection: acc.totalOnlineCollection + day.onlineCollection,
+        totalCollection: acc.totalCollection + day.totalCollection
+      }),
+      {
+        totalDeliveries: 0,
+        totalJarsDelivered: 0,
+        totalJarsReturned: 0,
+        totalCashCollection: 0,
+        totalOnlineCollection: 0,
+        totalCollection: 0
+      }
+    );
+
+    res.status(200).json({
+      success: true,
+      data: {
+        agent,
+        timeframe,
+        summary,
+        dailyBreakdown
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 exports.createAgent = async (req, res) => {
   try {
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';

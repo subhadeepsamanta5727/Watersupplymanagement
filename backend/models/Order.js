@@ -87,6 +87,10 @@ const orderSchema = new mongoose.Schema({
     trim: true,
     default: ''
   },
+  scheduledDeliveryDate: {
+    type: Date,
+    default: null
+  },
   deliveryAddress: {
     type: String,
     trim: true,

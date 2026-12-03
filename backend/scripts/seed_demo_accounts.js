@@ -34,7 +34,7 @@ async function seed() {
   // 1. Create 2 Delivery Agents
   const agentDefs = [
     {
-      name: 'Rahul Verma (Delivery Agent)',
+      name: 'Rahul Verma',
       phone: '8111111111',
       role: 'agent',
       vendorId: vendor._id,
@@ -42,7 +42,7 @@ async function seed() {
       password: 'agent123'
     },
     {
-      name: 'Amit Patel (Delivery Agent)',
+      name: 'Amit Patel',
       phone: '8222222222',
       role: 'agent',
       vendorId: vendor._id,
