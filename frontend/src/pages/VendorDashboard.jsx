@@ -20,6 +20,11 @@ const getStockStatus = (stock) => {
   return { label: 'In Stock', className: 'bg-emerald-500/10 text-emerald-400' };
 };
 
+const getTotalOutstandingBalance = (customerList) => customerList.reduce((total, customer) => {
+  const balance = Number(customer.balance);
+  return total + (Number.isFinite(balance) ? Math.max(balance, 0) : 0);
+}, 0);
+
 const getDateInputValue = (date = new Date()) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -73,6 +78,9 @@ const VendorDashboard = () => {
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showBalanceModal, setShowBalanceModal] = useState(false);
+  const [selectedCustomerForBalance, setSelectedCustomerForBalance] = useState(null);
+  const [customerBalanceInput, setCustomerBalanceInput] = useState('');
 
   // Form states - Product
   const [prodName, setProdName] = useState('');
@@ -389,6 +397,26 @@ const VendorDashboard = () => {
 
     const fileSuffix = profitLossTimeframe === 'chosenYear' ? `year-${profitLossYear}` : profitLossTimeframe;
     doc.save(`profit-loss-report-${fileSuffix}-${getDateInputValue()}.pdf`);
+  };
+
+  const handleDownloadCustomersExcel = () => {
+    if (!customers || customers.length === 0) return;
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['Customer Name', 'Phone Number', 'Address'].join(','),
+      ...customers.map((cust) => [
+        escapeCsv(cust.name || ''),
+        escapeCsv(cust.phone || ''),
+        escapeCsv(cust.address || '')
+      ].join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `customers-list_${getDateInputValue()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleOpenExpenseModal = () => {
@@ -807,6 +835,43 @@ const VendorDashboard = () => {
       }
     } catch (err) {
       setError('Connection failure while processing deposit refund.');
+    }
+  };
+
+  const handleOpenBalanceModal = (customer) => {
+    setError('');
+    setSuccess('');
+    setSelectedCustomerForBalance(customer);
+    setCustomerBalanceInput(String(customer.balance ?? 0));
+    setShowBalanceModal(true);
+  };
+
+  const handleSubmitCustomerBalance = async (e) => {
+    e.preventDefault();
+    if (!selectedCustomerForBalance) return;
+    const balance = Number(customerBalanceInput);
+    if (!Number.isFinite(balance)) {
+      return setError('Please enter a valid customer balance.');
+    }
+
+    setError('');
+    setSuccess('');
+    try {
+      const res = await authFetch(`/vendor/customers/${selectedCustomerForBalance.customerId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ balance })
+      });
+
+      if (res.success) {
+        setShowBalanceModal(false);
+        setSelectedCustomerForBalance(null);
+        setSuccess(`Balance updated for ${selectedCustomerForBalance.name}.`);
+        await fetchData();
+      } else {
+        setError(res.message || 'Failed to update customer balance.');
+      }
+    } catch (err) {
+      setError('Connection failure while updating customer balance.');
     }
   };
 
@@ -1751,9 +1816,9 @@ const VendorDashboard = () => {
                   <IndianRupee size={18} className="text-amber-500" />
                 </div>
                 <div className="text-3xl font-extrabold text-white">
-                  Rs. {customers.reduce((acc, curr) => acc + curr.balance, 0)}
+                  Rs. {getTotalOutstandingBalance(customers)}
                 </div>
-                <p className="text-[10px] text-slate-500 mt-2">Sum of all payments left/unpaid across all connected clients.</p>
+                <p className="text-[10px] text-slate-500 mt-2">Total unpaid balances; customer advances do not offset other customers&apos; dues.</p>
               </div>
 
               {/* Card 3: Outstanding Bottles */}
@@ -1848,7 +1913,7 @@ const VendorDashboard = () => {
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider font-mono">Total Due</span>
                     <IndianRupee size={14} className="text-amber-500" />
                   </div>
-                  <div className="text-xl font-extrabold ">Rs. {customers.reduce((acc, curr) => acc + curr.balance, 0)}</div>
+                  <div className="text-xl font-extrabold ">Rs. {getTotalOutstandingBalance(customers)}</div>
                   <p className="text-[9px] text-slate-500 mt-1">Pending from customers</p>
                 </div>
               </div>
@@ -3087,6 +3152,16 @@ const VendorDashboard = () => {
                   <Plus size={16} />
                   Link Customer
                 </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadCustomersExcel}
+                  disabled={customers.length === 0}
+                  className="flex items-center justify-center p-2.5 border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 rounded-lg cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-label="Download customers Excel"
+                  title="Download all customers (Name, Number, Address) for Excel"
+                >
+                  <Download size={16} />
+                </button>
               </div>
             </div>
 
@@ -3162,6 +3237,14 @@ const VendorDashboard = () => {
                             >
                               <Tag size={14} />
                               Rates
+                            </button>
+                            <button
+                              onClick={() => handleOpenBalanceModal(cust)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-600/10 hover:bg-sky-600 border border-sky-500/20 hover:border-sky-500 text-sky-400 hover:text-white text-xs font-semibold rounded cursor-pointer transition-all"
+                              title="Correct this customer's ledger balance without recording a payment"
+                            >
+                              <Edit size={14} />
+                              Balance
                             </button>
                             <button
                               onClick={() => handleOpenDamageModal(cust)}
@@ -5057,6 +5140,7 @@ const VendorDashboard = () => {
                 {error}
               </div>
             )}
+
             <form onSubmit={handleAddPayment} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">
@@ -5131,6 +5215,55 @@ const VendorDashboard = () => {
                   className="flex-1 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm rounded-lg cursor-pointer"
                 >
                   Done
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showBalanceModal && selectedCustomerForBalance && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+          <div className="w-full max-w-md glass-panel-glow rounded-2xl p-6 border border-sky-500/30">
+            <h2 className="text-xl font-bold text-white mb-2">Adjust Customer Balance</h2>
+            <p className="text-xs text-slate-400 mb-4">
+              Set the ledger balance for {selectedCustomerForBalance.name}. This does not create a payment or change the security deposit.
+            </p>
+            {error && (
+              <div className="p-3 mb-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs">
+                {error}
+              </div>
+            )}
+            <form onSubmit={handleSubmitCustomerBalance} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">Balance (Rs)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={customerBalanceInput}
+                  onChange={(event) => setCustomerBalanceInput(event.target.value)}
+                  className="w-full bg-marine-950 border border-marine-800 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-sky-500"
+                />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowBalanceModal(false);
+                    setSelectedCustomerForBalance(null);
+                    setError('');
+                  }}
+                  className="flex-1 py-2.5 border border-marine-850 rounded-lg text-slate-400 font-semibold text-sm hover:bg-marine-card cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm rounded-lg cursor-pointer disabled:opacity-50"
+                >
+                  Save Balance
                 </button>
               </div>
             </form>

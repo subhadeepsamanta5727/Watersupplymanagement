@@ -172,7 +172,7 @@ html.dark .text-slate-100 { color: #f1f5f9 !important; }
 html.dark .text-slate-200 { color: #e2e8f0 !important; }
 html.dark .text-slate-300 { color: #cbd5e1 !important; }
 html.dark .text-slate-400 { color: #94a3b8 !important; }
-html.dark .text-slate-500 { color: #64748b !important; }
+html.dark .text-slate-500 { color: #94a3b8 !important; }
 
 html.dark .text-cyan-400 { color: #22d3ee !important; }
 html.dark .text-teal-400 { color: #2dd4bf !important; }
@@ -744,5 +744,162 @@ body:has([role="dialog"]) {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+/* The customer portal has its own dark palette; map it explicitly in light mode. */
+html.light .customer-portal {
+  color-scheme: light;
+  color: #0f172a;
+  background: linear-gradient(135deg, #f8fafc 0%, #eef4fa 55%, #e8f0f8 100%);
+}
+
+html.light .customer-portal > header {
+  background: rgba(248, 250, 252, 0.96) !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html.light .customer-portal > aside {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%) !important;
+  border-right-color: rgba(15, 23, 42, 0.1) !important;
+}
+
+html.light .customer-portal .cp-glass,
+html.light .customer-portal .cp-glass-bright {
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+html.light .customer-portal .cp-glass-bright .text-white\/60,
+html.light .customer-portal .cp-glass-bright .text-white\/70 {
+  color: #475569 !important;
+}
+
+html.light .customer-portal .cp-glass-bright .text-white\/70:hover {
+  color: #0f172a !important;
+}
+
+html.light .customer-portal .text-white,
+html.light .customer-portal main h1,
+html.light .customer-portal main h2,
+html.light .customer-portal main h3,
+html.light .customer-portal main h4,
+html.light .customer-portal aside h1,
+html.light .customer-portal aside h2,
+html.light .customer-portal aside h3,
+html.light .customer-portal aside h4 {
+  color: #0f172a !important;
+}
+
+html.light .customer-portal [style*="linear-gradient"] {
+  color: #ffffff !important;
+}
+
+html.light .customer-portal .text-slate-100,
+html.light .customer-portal .text-slate-200 {
+  color: #1e293b !important;
+}
+
+html.light .customer-portal .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.light .customer-portal .text-slate-400,
+html.light .customer-portal .text-slate-500 {
+  color: #64748b !important;
+}
+
+html.light .customer-portal .text-teal-400,
+html.light .customer-portal .text-teal-300 {
+  color: #0f766e !important;
+}
+
+html.light .customer-portal .text-cyan-400,
+html.light .customer-portal .text-cyan-300 {
+  color: #0369a1 !important;
+}
+
+html.light .customer-portal .text-emerald-400,
+html.light .customer-portal .text-emerald-300 {
+  color: #047857 !important;
+}
+
+html.light .customer-portal .text-rose-400,
+html.light .customer-portal .text-rose-300 {
+  color: #be123c !important;
+}
+
+html.light .customer-portal .text-amber-400,
+html.light .customer-portal .text-amber-300 {
+  color: #b45309 !important;
+}
+
+html.light .customer-portal .text-purple-400,
+html.light .customer-portal .text-violet-400 {
+  color: #6d28d9 !important;
+}
+
+html.light .customer-portal input,
+html.light .customer-portal select,
+html.light .customer-portal textarea {
+  color: #0f172a !important;
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light .customer-portal input::placeholder,
+html.light .customer-portal textarea::placeholder {
+  color: #64748b !important;
+}
+
+html.light .customer-portal select option {
+  color: #0f172a !important;
+  background-color: #ffffff !important;
+}
+
+html.light .customer-portal .cp-gradient-text {
+  background-image: linear-gradient(135deg, #6d28d9 0%, #0e7490 55%, #0f766e 100%);
+}
+
+html.light .customer-portal .cp-btn-ghost {
+  color: #475569 !important;
+  background: rgba(15, 23, 42, 0.04);
+  border-color: rgba(15, 23, 42, 0.14);
+}
+
+html.light .customer-portal .cp-btn-ghost:hover {
+  color: #0f172a !important;
+  background: rgba(15, 23, 42, 0.08) !important;
+  border-color: rgba(15, 23, 42, 0.2) !important;
+}
+
+html.light .customer-portal .cp-btn-danger {
+  color: #be123c !important;
+  background: rgba(225, 29, 72, 0.08);
+  border-color: rgba(225, 29, 72, 0.2);
+}
+
+html.light .customer-portal .cp-btn-danger:hover {
+  color: #9f1239 !important;
+  background: rgba(225, 29, 72, 0.14) !important;
+  border-color: rgba(225, 29, 72, 0.3) !important;
+}
+
+html.light .customer-portal .cp-badge-delivered {
+  color: #047857 !important;
+  background: rgba(16, 185, 129, 0.1) !important;
+  border-color: rgba(4, 120, 87, 0.2) !important;
+}
+
+html.light .customer-portal .cp-badge-pending {
+  color: #92400e !important;
+  background: rgba(245, 158, 11, 0.12) !important;
+  border-color: rgba(146, 64, 14, 0.2) !important;
+}
+
+html.light .customer-portal .cp-badge-cancelled {
+  color: #be123c !important;
+  background: rgba(244, 63, 94, 0.1) !important;
+  border-color: rgba(190, 18, 60, 0.2) !important;
 }
 

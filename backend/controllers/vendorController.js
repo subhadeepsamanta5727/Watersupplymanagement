@@ -428,6 +428,17 @@ exports.updateCustomerLedger = async (req, res) => {
     const { customerId } = req.params;
     const vendorId = req.user._id;
 
+    if (balance === undefined && bottlesOutstanding === undefined) {
+      return res.status(400).json({ success: false, message: 'Provide a balance or outstanding bottle count to update' });
+    }
+    if (balance !== undefined && !Number.isFinite(Number(balance))) {
+      return res.status(400).json({ success: false, message: 'Customer balance must be a valid number' });
+    }
+    if (bottlesOutstanding !== undefined &&
+        (!Number.isInteger(Number(bottlesOutstanding)) || Number(bottlesOutstanding) < 0)) {
+      return res.status(400).json({ success: false, message: 'Outstanding bottles must be a non-negative whole number' });
+    }
+
     // Find the relationship
     const relation = await VendorCustomer.findOne({ vendorId, customerId });
     if (!relation) {

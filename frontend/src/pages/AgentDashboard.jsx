@@ -276,6 +276,7 @@ const AgentDashboard = () => {
                 {label}
               </button>
             ))}
+            <ThemeToggle className="w-40 shrink-0" />
           </nav>
         </header>
 

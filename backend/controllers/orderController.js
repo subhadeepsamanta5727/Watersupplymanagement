@@ -798,6 +798,7 @@ exports.updateOrderStatus = async (req, res) => {
             await Payment.create([{
               vendorId,
               customerId: order.customerId,
+              orderId: order._id,
               amount: cashAmount,
               paymentMethod: 'cash',
               notes: `Paid on delivery (Order: ${order._id.toString().slice(-6)})`
@@ -865,38 +866,57 @@ exports.updateOrderStatus = async (req, res) => {
 // @route   POST /api/v1/orders/payments
 // @access  Private (Vendor only)
 exports.recordPayment = async (req, res) => {
+  let session;
   try {
     const { customerId, amount, paymentMethod, notes } = req.body;
+    const numericAmount = Number(amount);
+    const resolvedPaymentMethod = paymentMethod || 'cash';
 
     if (!customerId || amount === undefined) {
       return res.status(400).json({ success: false, message: 'Please provide customer and amount' });
     }
-
-    const relation = await VendorCustomer.findOne({
-      vendorId: req.user._id,
-      customerId
-    });
-
-    if (!relation) {
-      return res.status(400).json({ success: false, message: 'Customer not linked to vendor' });
+    if (!mongoose.Types.ObjectId.isValid(customerId)) {
+      return res.status(400).json({ success: false, message: 'Customer ID is invalid' });
+    }
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ success: false, message: 'Payment amount must be greater than 0' });
+    }
+    if (!['cash', 'online', 'other'].includes(resolvedPaymentMethod)) {
+      return res.status(400).json({ success: false, message: 'Payment method is invalid' });
     }
 
-    // Save payment
-    const payment = await Payment.create({
-      vendorId: req.user._id,
-      customerId,
-      amount,
-      paymentMethod: paymentMethod || 'cash',
-      notes
-    });
+    session = await mongoose.startSession();
+    let payment;
+    await session.withTransaction(async () => {
+      const relation = await VendorCustomer.findOne({
+        vendorId: req.user._id,
+        customerId
+      }).session(session);
 
-    // Deduct payment amount from user outstanding balance
-    relation.balance -= amount;
-    await relation.save();
+      if (!relation) {
+        throw createHttpError(400, 'Customer not linked to vendor');
+      }
+
+      [payment] = await Payment.create([{
+        vendorId: req.user._id,
+        customerId,
+        amount: numericAmount,
+        paymentMethod: resolvedPaymentMethod,
+        notes
+      }], { session });
+
+      relation.balance -= numericAmount;
+      await relation.save({ session });
+    });
 
     res.status(201).json({ success: true, data: payment });
   } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     res.status(500).json({ success: false, message: error.message });
+  } finally {
+    if (session) await session.endSession();
   }
 };
 
@@ -965,7 +985,7 @@ exports.getOrders = async (req, res) => {
 // @access  Private (Vendor/Customer)
 exports.getPayments = async (req, res) => {
   try {
-    let query = { status: { $ne: 'pending' } };
+    let query = { status: 'captured' };
     if (req.user.role === 'vendor') {
       query.vendorId = req.user._id;
       if (req.query.customerId) {
@@ -1051,7 +1071,7 @@ exports.exportPDFReport = async (req, res) => {
       .populate('customerId', 'name phone')
       .sort({ createdAt: -1 });
     
-    const payments = await Payment.find({ ...payQuery, status: { $ne: 'pending' } })
+    const payments = await Payment.find({ ...payQuery, status: 'captured' })
       .populate('customerId', 'name phone')
       .sort({ paymentDate: -1 });
 
