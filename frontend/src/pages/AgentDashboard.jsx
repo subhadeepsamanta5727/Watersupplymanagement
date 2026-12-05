@@ -343,6 +343,7 @@ const AgentDashboard = () => {
                     const isMine = Boolean(agentId && agentId.toString() === currentAgentId);
                     const isClaimedByOther = Boolean(agentId && !isMine);
                     const customer = order.customerId || {};
+                    const advanceAmount = Number(customer.advanceAmount || (Number(customer.balance || 0) < 0 ? Math.abs(Number(customer.balance)) : 0));
                     const products = (order.products || []).map((product) => {
                       const productId = product.productId?.toString() || product.productId;
                       const requested = Number(product.requestedQuantity ?? product.quantity);
@@ -382,6 +383,11 @@ const AgentDashboard = () => {
                             }`}>
                               {isMine ? 'CLAIMED BY YOU' : isClaimedByOther ? `WITH ${agent?.name || 'ANOTHER AGENT'}` : 'OPEN'}
                             </span>
+                            {advanceAmount > 0 && (
+                              <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                                Advance: {formatMoney(advanceAmount)}
+                              </span>
+                            )}
                           </div>
                           <p className="mt-1 text-xs text-slate-400 truncate">
                             {itemsSummary || 'Order items'}
@@ -421,6 +427,7 @@ const AgentDashboard = () => {
                 const isMine = Boolean(agentId && agentId.toString() === currentAgentId);
                 const isClaimedByOther = Boolean(agentId && !isMine);
                 const customer = order.customerId || {};
+                const advanceAmount = Number(customer.advanceAmount || (Number(customer.balance || 0) < 0 ? Math.abs(Number(customer.balance)) : 0));
                 const jarsOutstanding = Number(customer.bottlesOutstanding || 0);
                 const products = (order.products || []).map((product) => {
                   const productId = product.productId?.toString() || product.productId;
@@ -469,6 +476,11 @@ const AgentDashboard = () => {
                             }`}>
                               {isMine ? 'CLAIMED BY YOU' : isClaimedByOther ? `WITH ${agent?.name || 'ANOTHER AGENT'}` : 'OPEN'}
                             </span>
+                            {advanceAmount > 0 && (
+                              <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
+                                Advance: {formatMoney(advanceAmount)}
+                              </span>
+                            )}
                           </div>
                           <p className="mt-1 text-xs text-slate-500">
                             {new Date(order.createdAt).toLocaleDateString()}
@@ -515,6 +527,19 @@ const AgentDashboard = () => {
                           <p className="text-sm text-slate-400">
                             Claimed by <span className="font-semibold text-amber-600 dark:text-amber-300">{agent?.name || 'another agent'}</span>; any agent can complete this delivery.
                           </p>
+                        )}
+                        {advanceAmount > 0 && (
+                          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs">
+                            <div className="flex items-center justify-between gap-2 font-bold text-emerald-400">
+                              <span>Customer Advance Balance</span>
+                              <span className="font-mono">{formatMoney(advanceAmount)}</span>
+                            </div>
+                            <p className="mt-1 text-slate-300">
+                              {advanceAmount >= deliveryCharge
+                                ? 'This order is covered by the customer advance. Select Due (Pay Later) to collect Rs. 0.'
+                                : `Remaining payable after advance: ${formatMoney(deliveryCharge - advanceAmount)}`}
+                            </p>
+                          </div>
                         )}
 
                         <div className="rounded-xl border border-marine-800 bg-white/70 dark:bg-slate-900/60 p-3">

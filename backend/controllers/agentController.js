@@ -66,18 +66,25 @@ exports.getDashboard = async (req, res) => {
     const relationships = await VendorCustomer.find({
       vendorId,
       customerId: { $in: customerIds }
-    }).select('customerId bottlesOutstanding').lean();
-    const jarsByCustomer = new Map(
+    }).select('customerId bottlesOutstanding balance').lean();
+    const statsByCustomer = new Map(
       relationships.map((relationship) => [
         relationship.customerId.toString(),
-        relationship.bottlesOutstanding
+        {
+          bottlesOutstanding: relationship.bottlesOutstanding || 0,
+          balance: Number(relationship.balance || 0)
+        }
       ])
     );
 
     const data = orders.map((order) => {
       const row = order.toObject();
       if (row.customerId) {
-        row.customerId.bottlesOutstanding = jarsByCustomer.get(row.customerId._id.toString()) || 0;
+        const custStats = statsByCustomer.get(row.customerId._id.toString());
+        const balance = Number(custStats?.balance || 0);
+        row.customerId.bottlesOutstanding = custStats?.bottlesOutstanding || 0;
+        row.customerId.balance = balance;
+        row.customerId.advanceAmount = balance < 0 ? Math.abs(balance) : 0;
       }
       return row;
     });
