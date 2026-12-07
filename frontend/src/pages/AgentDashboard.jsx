@@ -343,7 +343,6 @@ const AgentDashboard = () => {
                     const isMine = Boolean(agentId && agentId.toString() === currentAgentId);
                     const isClaimedByOther = Boolean(agentId && !isMine);
                     const customer = order.customerId || {};
-                    const advanceAmount = Number(customer.advanceAmount || (Number(customer.balance || 0) < 0 ? Math.abs(Number(customer.balance)) : 0));
                     const products = (order.products || []).map((product) => {
                       const productId = product.productId?.toString() || product.productId;
                       const requested = Number(product.requestedQuantity ?? product.quantity);
@@ -383,11 +382,6 @@ const AgentDashboard = () => {
                             }`}>
                               {isMine ? 'CLAIMED BY YOU' : isClaimedByOther ? `WITH ${agent?.name || 'ANOTHER AGENT'}` : 'OPEN'}
                             </span>
-                            {advanceAmount > 0 && (
-                              <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                                Advance: {formatMoney(advanceAmount)}
-                              </span>
-                            )}
                           </div>
                           <p className="mt-1 text-xs text-slate-400 truncate">
                             {itemsSummary || 'Order items'}
@@ -427,7 +421,10 @@ const AgentDashboard = () => {
                 const isMine = Boolean(agentId && agentId.toString() === currentAgentId);
                 const isClaimedByOther = Boolean(agentId && !isMine);
                 const customer = order.customerId || {};
-                const advanceAmount = Number(customer.advanceAmount || (Number(customer.balance || 0) < 0 ? Math.abs(Number(customer.balance)) : 0));
+                const advanceAmount = Number(
+                  customer.advanceAmount ||
+                  (Number(customer.balance || 0) < 0 ? Math.abs(Number(customer.balance)) : 0)
+                );
                 const jarsOutstanding = Number(customer.bottlesOutstanding || 0);
                 const products = (order.products || []).map((product) => {
                   const productId = product.productId?.toString() || product.productId;
@@ -476,11 +473,6 @@ const AgentDashboard = () => {
                             }`}>
                               {isMine ? 'CLAIMED BY YOU' : isClaimedByOther ? `WITH ${agent?.name || 'ANOTHER AGENT'}` : 'OPEN'}
                             </span>
-                            {advanceAmount > 0 && (
-                              <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400">
-                                Advance: {formatMoney(advanceAmount)}
-                              </span>
-                            )}
                           </div>
                           <p className="mt-1 text-xs text-slate-500">
                             {new Date(order.createdAt).toLocaleDateString()}
@@ -534,11 +526,6 @@ const AgentDashboard = () => {
                               <span>Customer Advance Balance</span>
                               <span className="font-mono">{formatMoney(advanceAmount)}</span>
                             </div>
-                            <p className="mt-1 text-slate-300">
-                              {advanceAmount >= deliveryCharge
-                                ? 'This order is covered by the customer advance. Select Due (Pay Later) to collect Rs. 0.'
-                                : `Remaining payable after advance: ${formatMoney(deliveryCharge - advanceAmount)}`}
-                            </p>
                           </div>
                         )}
 
@@ -633,13 +620,12 @@ const AgentDashboard = () => {
                             </span>
                             {form.paymentMethod === 'due' && (
                               <span className="mt-1 block text-[11px] text-slate-500">
-                                No payment collected. The full delivery value stays due.
+                                No payment collected. Advance or existing dues will be adjusted automatically.
                               </span>
                             )}
                             <input
                               type="number"
                               min="0"
-                              max={deliveryCharge}
                               step="0.01"
                               value={form.cashCollected ?? 0}
                               disabled={form.paymentMethod === 'due'}

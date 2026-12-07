@@ -32,6 +32,13 @@ const getDateInputValue = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
+const getIndiaDateKey = (date) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+}).format(date);
+
 const getIndiaCurrentYear = () => Number(new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
   year: 'numeric'
@@ -65,6 +72,8 @@ const VendorDashboard = () => {
   const [agents, setAgents] = useState([]);
   const [orders, setOrders] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [deliveryLogFilter, setDeliveryLogFilter] = useState('all');
+  const [deliveryLogPage, setDeliveryLogPage] = useState(1);
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState('today'); // today, yesterday, month
   const [hoveredPoint, setHoveredPoint] = useState(null);
   const [hoveredBar, setHoveredBar] = useState(null);
@@ -1291,14 +1300,14 @@ const VendorDashboard = () => {
       items: [
         {
           id: 'customers',
-          label: 'Customer Tracker',
+          label: 'Customers',
           icon: <Users size={17} />,
           requiresSub: true,
           badge: customers.length > 0 ? { label: customers.length, color: 'slate' } : null
         },
         {
           id: 'deliveries',
-          label: 'Log Deliveries',
+          label: 'Sales',
           icon: <Truck size={17} />,
           requiresSub: true,
           badge: pendingOrdersCount > 0 ? { label: `${pendingOrdersCount} new`, color: 'sky', pulse: true } : null
@@ -1492,6 +1501,22 @@ const VendorDashboard = () => {
     const date = new Date(order.deliveryDate || order.createdAt).getTime();
     return Number.isFinite(date) && date >= thirtyDaysAgo && date <= now;
   });
+  const displayedDeliveryOrders = deliveryLogFilter === 'today-delivered'
+    ? recentOrders.filter((order) =>
+      order.status === 'delivered' &&
+      order.deliveryDate &&
+      getIndiaDateKey(new Date(order.deliveryDate)) === getIndiaDateKey(new Date()))
+    : recentOrders;
+  const deliveryLogPageSize = 20;
+  const deliveryLogTotalPages = Math.max(
+    1,
+    Math.ceil(displayedDeliveryOrders.length / deliveryLogPageSize)
+  );
+  const currentDeliveryLogPage = Math.min(deliveryLogPage, deliveryLogTotalPages);
+  const deliveryLogPageOrders = displayedDeliveryOrders.slice(
+    (currentDeliveryLogPage - 1) * deliveryLogPageSize,
+    currentDeliveryLogPage * deliveryLogPageSize
+  );
   const recentPayments = payments.filter((payment) => {
     const date = new Date(payment.paymentDate).getTime();
     return Number.isFinite(date) && date >= thirtyDaysAgo && date <= now;
@@ -1824,7 +1849,7 @@ const VendorDashboard = () => {
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider font-mono">Outstanding Payments Left</span>
                   <IndianRupee size={18} className="text-amber-500" />
                 </div>
-                <div className="text-3xl font-extrabold text-white">
+                <div className="text-3xl font-extrabold text-slate-900 dark:text-white">
                   Rs. {getTotalOutstandingBalance(customers)}
                 </div>
                 <p className="text-[10px] text-slate-500 mt-2">Total unpaid balances; click to view customers with payment left.</p>
@@ -1844,7 +1869,7 @@ const VendorDashboard = () => {
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider font-mono">Bottles Outstanding</span>
                   <Truck size={18} className="text-teal-400" />
                 </div>
-                <div className="text-3xl font-extrabold text-white">
+                <div className="text-3xl font-extrabold text-slate-900 dark:text-white">
                   {customers.reduce((acc, curr) => acc + curr.bottlesOutstanding, 0)} Bottles
                 </div>
                 <p className="text-[10px] text-slate-500 mt-2">Sum of empty bottles at client premises; click to view jars left.</p>
@@ -3151,7 +3176,7 @@ const VendorDashboard = () => {
           <section className="space-y-6 animate-tab-transition">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
               <div>
-                <h1 className="text-xl md:text-2xl font-bold text-white">Customer Tracker</h1>
+                <h1 className="text-xl md:text-2xl font-bold text-white">Customers</h1>
                 <p className="text-xs md:text-sm text-slate-400 mt-1">Manage linked customers, outstanding bottles, balances, and download statements.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
@@ -3645,16 +3670,54 @@ const VendorDashboard = () => {
           <section className="space-y-6 animate-tab-transition">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
               <div>
-                <h1 className="text-xl md:text-2xl font-bold text-white">Delivery Ledger</h1>
+                <h1 className="text-xl md:text-2xl font-bold text-white">Sales</h1>
                 <p className="text-xs md:text-sm text-slate-400 mt-1">Log bottle drop-offs and empty returns. Showing records from the last 30 days.</p>
               </div>
-              <button
-                onClick={() => { setError(''); setSuccess(''); setShowOrderModal(true); }}
-                className="flex items-center justify-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-semibold cursor-pointer transition-colors self-start sm:self-center"
-              >
-                <Plus size={16} />
-                Log Delivery
-              </button>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                <div
+                  className="inline-flex rounded-lg border border-marine-700 bg-marine-950 p-1"
+                  role="group"
+                  aria-label="Filter delivery log"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeliveryLogFilter('all');
+                      setDeliveryLogPage(1);
+                    }}
+                    aria-pressed={deliveryLogFilter === 'all'}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      deliveryLogFilter === 'all'
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeliveryLogFilter('today-delivered');
+                      setDeliveryLogPage(1);
+                    }}
+                    aria-pressed={deliveryLogFilter === 'today-delivered'}
+                    className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      deliveryLogFilter === 'today-delivered'
+                        ? 'bg-sky-600 text-white'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Today Delivered
+                  </button>
+                </div>
+                <button
+                  onClick={() => { setError(''); setSuccess(''); setShowOrderModal(true); }}
+                  className="flex items-center justify-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-lg text-sm font-semibold cursor-pointer transition-colors"
+                >
+                  <Plus size={16} />
+                  Log Delivery
+                </button>
+              </div>
             </div>
 
             <div className="glass-panel rounded-2xl border border-marine-800">
@@ -3672,18 +3735,13 @@ const VendorDashboard = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-marine-800/40 text-sm">
-                    {recentOrders.map((ord) => (
+                    {deliveryLogPageOrders.map((ord) => (
                       <tr key={ord._id} className="hover:bg-marine-card/30 transition-colors">
                         <td className="p-4 text-slate-400">
                           <div>{new Date(ord.status === 'delivered' && ord.deliveryDate ? ord.deliveryDate : ord.createdAt).toLocaleDateString()}</div>
                           {ord.status === 'delivered' && ord.deliveryDate && (
                             <div className="text-[10px] text-emerald-400 font-mono mt-0.5" title="Delivered Time">
                               Delivered: {new Date(ord.deliveryDate).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                            </div>
-                          )}
-                          {ord.deliverySlot && (
-                            <div className="text-[10px] text-sky-400 font-mono mt-0.5" title="Requested Delivery Slot">
-                              {ord.deliverySlot}
                             </div>
                           )}
                           {ord.deliveryNotes && (
@@ -3814,15 +3872,47 @@ const VendorDashboard = () => {
                         </td>
                       </tr>
                     ))}
-                    {recentOrders.length === 0 && (
+                    {displayedDeliveryOrders.length === 0 && (
                       <tr>
                         <td colSpan="7" className="p-8 text-center text-slate-500">
-                          No delivery despatches logged yet.
+                          {deliveryLogFilter === 'today-delivered'
+                            ? 'No deliveries completed today.'
+                            : 'No delivery despatches logged yet.'}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
+              </div>
+              <div className="flex flex-col gap-3 border-t border-marine-800 bg-marine-card/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-slate-400">
+                  Showing {displayedDeliveryOrders.length > 0
+                    ? (currentDeliveryLogPage - 1) * deliveryLogPageSize + 1
+                    : 0}
+                  {' '}to {Math.min(currentDeliveryLogPage * deliveryLogPageSize, displayedDeliveryOrders.length)}
+                  {' '}of {displayedDeliveryOrders.length} deliveries
+                </p>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-400">
+                    Page {currentDeliveryLogPage} of {deliveryLogTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryLogPage((page) => Math.max(1, page - 1))}
+                    disabled={currentDeliveryLogPage === 1}
+                    className="rounded-lg border border-marine-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-marine-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryLogPage((page) => Math.min(deliveryLogTotalPages, page + 1))}
+                    disabled={currentDeliveryLogPage === deliveryLogTotalPages}
+                    className="rounded-lg border border-marine-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-marine-800 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
             </div>
           </section>
@@ -3873,29 +3963,29 @@ const VendorDashboard = () => {
               return (
                 <div className="space-y-4">
                   {/* Overall Today Collection Card */}
-                  <div className="glass-panel p-5 rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/30 via-marine-card to-sky-950/20">
+                  <div className="glass-panel p-5 rounded-2xl border border-emerald-500/30 bg-white dark:bg-gradient-to-r dark:from-emerald-950/30 dark:via-marine-card dark:to-sky-950/20">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
                           Today&apos;s Total Collection ({new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})
                         </span>
-                        <div className="text-3xl font-black text-white mt-1 font-mono">
+                        <div className="text-3xl font-black text-slate-900 dark:text-white mt-1 font-mono">
                           Rs. {todayTotal.toLocaleString('en-IN')}
                         </div>
-                        <span className="text-xs text-slate-400 mt-1 block">
+                        <span className="text-xs text-slate-600 dark:text-slate-400 mt-1 block">
                           {todayPayments.length} transaction{todayPayments.length === 1 ? '' : 's'} collected today
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-3 sm:min-w-[260px]">
-                        <div className="rounded-xl bg-marine-950/70 border border-marine-800 px-3.5 py-2.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">Cash Today</span>
-                          <span className="text-lg font-extrabold text-white font-mono">
+                        <div className="rounded-xl bg-slate-50 dark:bg-marine-950/70 border border-slate-200 dark:border-marine-800 px-3.5 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 block">Cash Today</span>
+                          <span className="text-lg font-extrabold text-slate-900 dark:text-white font-mono">
                             Rs. {todayCash.toLocaleString('en-IN')}
                           </span>
                         </div>
-                        <div className="rounded-xl bg-marine-950/70 border border-marine-800 px-3.5 py-2.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-400 block">Online Today</span>
-                          <span className="text-lg font-extrabold text-white font-mono">
+                        <div className="rounded-xl bg-slate-50 dark:bg-marine-950/70 border border-slate-200 dark:border-marine-800 px-3.5 py-2.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400 block">Online Today</span>
+                          <span className="text-lg font-extrabold text-slate-900 dark:text-white font-mono">
                             Rs. {todayOnline.toLocaleString('en-IN')}
                           </span>
                         </div>
