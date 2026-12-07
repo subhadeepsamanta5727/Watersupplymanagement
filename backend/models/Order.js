@@ -104,6 +104,16 @@ const orderSchema = new mongoose.Schema({
   deliveryDate: {
     type: Date
   },
+  paidOnDelivery: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
+  deliveryPaymentStatus: {
+    type: String,
+    enum: ['', 'paid', 'pay_later', 'partial', 'advance', 'adjust_from_advance'],
+    default: ''
+  },
   createdAt: {
     type: Date,
     default: Date.now

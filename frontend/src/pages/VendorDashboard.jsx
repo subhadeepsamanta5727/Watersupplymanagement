@@ -121,6 +121,7 @@ const VendorDashboard = () => {
   const [refundNotes, setRefundNotes] = useState('');
 
   // Analytics states - Profit & Loss
+  const [customerFilter, setCustomerFilter] = useState('all');
   const [profitLossData, setProfitLossData] = useState(null);
   const [profitLossTimeframe, setProfitLossTimeframe] = useState('month');
   const [profitLossYear, setProfitLossYear] = useState(getIndiaCurrentYear());
@@ -1810,7 +1811,15 @@ const VendorDashboard = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
               {/* Card 2: Cumulative outstanding payments */}
-              <div className="glass-panel rounded-2xl p-6 border border-marine-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomerFilter('payment_left');
+                  setActiveTab('customers');
+                }}
+                className="glass-panel rounded-2xl p-6 border border-marine-800 hover:border-amber-500/40 transition-all text-left cursor-pointer"
+                title="View customers with payment left"
+              >
                 <div className="flex items-center justify-between mb-4">
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider font-mono">Outstanding Payments Left</span>
                   <IndianRupee size={18} className="text-amber-500" />
@@ -1818,11 +1827,19 @@ const VendorDashboard = () => {
                 <div className="text-3xl font-extrabold text-white">
                   Rs. {getTotalOutstandingBalance(customers)}
                 </div>
-                <p className="text-[10px] text-slate-500 mt-2">Total unpaid balances; customer advances do not offset other customers&apos; dues.</p>
-              </div>
+                <p className="text-[10px] text-slate-500 mt-2">Total unpaid balances; click to view customers with payment left.</p>
+              </button>
 
               {/* Card 3: Outstanding Bottles */}
-              <div className="glass-panel rounded-2xl p-6 border border-marine-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomerFilter('jar_left');
+                  setActiveTab('customers');
+                }}
+                className="glass-panel rounded-2xl p-6 border border-marine-800 hover:border-teal-500/40 transition-all text-left cursor-pointer"
+                title="View customers with jars left"
+              >
                 <div className="flex items-center justify-between mb-4">
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider font-mono">Bottles Outstanding</span>
                   <Truck size={18} className="text-teal-400" />
@@ -1830,8 +1847,8 @@ const VendorDashboard = () => {
                 <div className="text-3xl font-extrabold text-white">
                   {customers.reduce((acc, curr) => acc + curr.bottlesOutstanding, 0)} Bottles
                 </div>
-                <p className="text-[10px] text-slate-500 mt-2">Sum of empty bottles remaining at client premises.</p>
-              </div>
+                <p className="text-[10px] text-slate-500 mt-2">Sum of empty bottles at client premises; click to view jars left.</p>
+              </button>
 
             </div>
 
@@ -3137,7 +3154,19 @@ const VendorDashboard = () => {
                 <h1 className="text-xl md:text-2xl font-bold text-white">Customer Tracker</h1>
                 <p className="text-xs md:text-sm text-slate-400 mt-1">Manage linked customers, outstanding bottles, balances, and download statements.</p>
               </div>
-              <div className="flex flex-wrap gap-2 self-start sm:self-center">
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                <select
+                  value={customerFilter}
+                  onChange={(e) => setCustomerFilter(e.target.value)}
+                  aria-label="Filter customers by payment status"
+                  className="rounded-lg border border-marine-700 bg-marine-card px-3 py-2 text-sm font-semibold text-white focus:border-sky-500 focus:outline-none cursor-pointer"
+                >
+                  <option value="all">Filter: All</option>
+                  <option value="payment_left">Payment Left</option>
+                  <option value="paid_advance">Paid Advance</option>
+                  <option value="nil">Nil</option>
+                  <option value="jar_left">Jar Left</option>
+                </select>
                 <button
                   onClick={handleOpenPaymentModal}
                   className="flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-sm font-semibold cursor-pointer transition-colors"
@@ -3179,7 +3208,28 @@ const VendorDashboard = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-marine-800/40 text-sm">
-                    {customers.map((cust) => (
+                    {(() => {
+                      const filteredCustomers = customers.filter((cust) => {
+                        const bal = Number(cust.balance || 0);
+                        const jars = Number(cust.bottlesOutstanding || 0);
+                        if (customerFilter === 'payment_left') return bal > 0;
+                        if (customerFilter === 'paid_advance') return bal < 0;
+                        if (customerFilter === 'nil') return bal === 0;
+                        if (customerFilter === 'jar_left') return jars > 0;
+                        return true;
+                      });
+                      if (filteredCustomers.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan="6" className="p-8 text-center text-slate-500">
+                              {customers.length === 0
+                                ? 'No customer accounts connected to your supply.'
+                                : 'No customers match the selected filter.'}
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return filteredCustomers.map((cust) => (
                       <tr key={cust.relationId} className="hover:bg-marine-card/30 transition-colors">
                         <td className="p-4">
                           <div className="font-semibold text-white">{cust.name}</div>
@@ -3258,14 +3308,8 @@ const VendorDashboard = () => {
                           </div>
                         </td>
                       </tr>
-                    ))}
-                    {customers.length === 0 && (
-                      <tr>
-                        <td colSpan="6" className="p-8 text-center text-slate-500">
-                          No customer accounts connected to your supply.
-                        </td>
-                      </tr>
-                    )}
+                      ));
+                    })()}
                   </tbody>
                 </table>
               </div>
@@ -3669,7 +3713,56 @@ const VendorDashboard = () => {
                           Drop: {ord.bottlesDelivered} | Ret: {ord.bottlesReturned}
                         </td>
                         <td className="p-4 font-bold text-white">
-                          Rs. {ord.totalAmount}
+                          <div>Rs. {ord.totalAmount}</div>
+                          {ord.status === 'delivered' && (() => {
+                            const linkedPaid = payments
+                              .filter((p) => p.status !== 'cancelled' && (p.orderId === ord._id || (p.notes && p.notes.includes(ord._id.slice(-6)))))
+                              .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                            const paidAmt = ord.paidOnDelivery > 0 ? Number(ord.paidOnDelivery) : linkedPaid;
+                            const orderTotal = Number(ord.totalAmount || 0);
+                            const custRec = customers.find((c) => (c.customerId || c._id) === (ord.customerId?._id || ord.customerId));
+                            const custBalance = Number(custRec?.balance || 0);
+
+                            const balanceLeft = Math.max(0, orderTotal - paidAmt);
+
+                            let statusKey = ord.deliveryPaymentStatus;
+                            if (!statusKey) {
+                              if (paidAmt > orderTotal) statusKey = 'advance';
+                              else if (paidAmt >= orderTotal && orderTotal > 0) statusKey = 'paid';
+                              else if (paidAmt > 0 && paidAmt < orderTotal) statusKey = 'partial';
+                              else if (custBalance <= 0) statusKey = 'adjust_from_advance';
+                              else statusKey = 'pay_later';
+                            }
+
+                            const badgeMap = {
+                              paid: {
+                                label: paidAmt > 0 ? `Paid (Rs. ${paidAmt})` : 'Paid',
+                                cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                              },
+                              partial: {
+                                label: `Paid Rs. ${paidAmt} | Balance: Rs. ${balanceLeft}`,
+                                cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                              },
+                              pay_later: {
+                                label: 'Pay Later',
+                                cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                              },
+                              advance: {
+                                label: paidAmt > 0 ? `Advance (Rs. ${paidAmt})` : 'Advance',
+                                cls: 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                              },
+                              adjust_from_advance: {
+                                label: 'Adjust from Advance',
+                                cls: 'bg-teal-500/15 text-teal-400 border-teal-500/30'
+                              }
+                            };
+                            const badge = badgeMap[statusKey] || badgeMap.pay_later;
+                            return (
+                              <span className={`inline-block mt-1 px-2 py-0.5 rounded border text-[10px] font-bold ${badge.cls}`}>
+                                {badge.label}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td className="p-4">
                           {ord.status === 'delivered' ? (

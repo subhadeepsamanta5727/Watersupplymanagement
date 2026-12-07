@@ -741,6 +741,7 @@ exports.updateOrderStatus = async (req, res) => {
         const returnableDelivered = order.products
           .filter((item) => item.isReturnable !== false)
           .reduce((sum, item) => sum + Number(item.deliveredQuantity || 0), 0);
+        const balanceBeforeDelivery = Number(relation.balance || 0);
         relation.balance += order.totalAmount;
         relation.bottlesOutstanding += returnableDelivered - totalReturned;
 
@@ -763,6 +764,7 @@ exports.updateOrderStatus = async (req, res) => {
         }
 
         const { paymentMethod, paymentAmount } = body;
+        let paidOnDelivery = 0;
         if (isAgent) {
           const agentPaymentMethod = paymentMethod || 'cash';
           if (agentPaymentMethod === 'online') {
@@ -777,6 +779,7 @@ exports.updateOrderStatus = async (req, res) => {
             order.totalAmount,
             relation.balance
           );
+          paidOnDelivery = amountCollected;
           if (amountCollected > 0) {
             await Payment.create([{
               vendorId,
@@ -794,6 +797,7 @@ exports.updateOrderStatus = async (req, res) => {
           if (!Number.isFinite(cashAmount) || cashAmount < 0) {
             throw createHttpError(400, 'Cash payment amount must be a non-negative number');
           }
+          paidOnDelivery = cashAmount;
           if (cashAmount > 0) {
             await Payment.create([{
               vendorId,
@@ -805,6 +809,23 @@ exports.updateOrderStatus = async (req, res) => {
             }], { session });
             relation.balance -= cashAmount;
           }
+        }
+
+        order.paidOnDelivery = paidOnDelivery;
+        if (paidOnDelivery > order.totalAmount) {
+          order.deliveryPaymentStatus = 'advance';
+        } else if (paidOnDelivery >= order.totalAmount && order.totalAmount > 0) {
+          order.deliveryPaymentStatus = 'paid';
+        } else if (paidOnDelivery > 0 && paidOnDelivery < order.totalAmount) {
+          if (balanceBeforeDelivery < 0 && (paidOnDelivery + Math.abs(balanceBeforeDelivery)) >= order.totalAmount) {
+            order.deliveryPaymentStatus = 'adjust_from_advance';
+          } else {
+            order.deliveryPaymentStatus = 'partial';
+          }
+        } else if (balanceBeforeDelivery < 0) {
+          order.deliveryPaymentStatus = 'adjust_from_advance';
+        } else {
+          order.deliveryPaymentStatus = 'pay_later';
         }
       } else if (previousStatus === 'delivered') {
         relation.balance -= order.totalAmount;
