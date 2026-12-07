@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Banknote, CheckCircle, ChevronRight, Clock, LogOut, MapPin, Package,
+  Banknote, CheckCircle, ChevronRight, Clock, LogOut, MapPin, Menu, Package,
   PackageCheck, Phone, QrCode, RefreshCw, Truck, Wallet, X
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -21,6 +21,7 @@ const AgentDashboard = () => {
     settlements: []
   });
   const [activeTab, setActiveTab] = useState('deliveries');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [deliveryForms, setDeliveryForms] = useState({});
   const [loading, setLoading] = useState(true);
@@ -252,32 +253,57 @@ const AgentDashboard = () => {
               )}
             </div>
             <button
-              onClick={() => loadDashboard()}
-              disabled={loading}
-              className="lg:hidden ml-auto inline-flex items-center gap-1.5 rounded-lg border border-marine-700 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-marine-800 disabled:opacity-50 cursor-pointer"
+              type="button"
+              onClick={() => setMobileMenuOpen((open) => !open)}
+              className="lg:hidden rounded-lg border border-marine-700 p-2 text-slate-300 hover:bg-marine-800"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="agent-mobile-navigation"
             >
-              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-              Refresh
-            </button>
-            <button onClick={logout} className="lg:hidden p-2 text-slate-400 hover:text-slate-900 dark:hover:text-white" aria-label="Sign out">
-              <LogOut size={18} />
+              {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
           </div>
-          <nav className="lg:hidden flex gap-2 px-4 pb-3 overflow-x-auto whitespace-nowrap scrollbar-none">
-            {navigation.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => { setActiveTab(id); setError(''); setSuccess(''); }}
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold ${
-                  activeTab === id ? 'bg-sky-600 text-white' : 'bg-sky-600/10 text-sky-400'
-                }`}
-              >
-                <Icon size={15} />
-                {label}
-              </button>
-            ))}
-            <ThemeToggle className="w-40 shrink-0" />
-          </nav>
+          {mobileMenuOpen && (
+            <nav id="agent-mobile-navigation" className="lg:hidden flex flex-col gap-2 px-4 pb-4">
+              {navigation.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => {
+                    setActiveTab(id);
+                    setError('');
+                    setSuccess('');
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold ${
+                    activeTab === id ? 'bg-sky-600 text-white' : 'bg-sky-600/10 text-sky-400'
+                  }`}
+                >
+                  <Icon size={16} />
+                  {label}
+                </button>
+              ))}
+              <ThemeToggle className="w-full" />
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => loadDashboard()}
+                  disabled={loading}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-marine-700 px-3 py-2.5 text-sm font-semibold text-slate-300 hover:bg-marine-800 disabled:opacity-50"
+                >
+                  <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+                  Refresh
+                </button>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-rose-500/30 px-3 py-2.5 text-sm font-semibold text-rose-300 hover:bg-rose-500/10"
+                >
+                  <LogOut size={15} />
+                  Sign out
+                </button>
+              </div>
+            </nav>
+          )}
         </header>
 
         <main className="max-w-7xl mx-auto p-4 md:p-7 space-y-6">
