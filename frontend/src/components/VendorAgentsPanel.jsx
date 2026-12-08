@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { CheckCircle, Download, FileText, IndianRupee, Phone, Plus, RefreshCw, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { CheckCircle, Download, FileText, IndianRupee, PackageCheck, Phone, Plus, RefreshCw, Trash2, UserPlus, Users, X } from 'lucide-react';
 
 const hasUnsettledBalances = (agent) => Number(agent.pendingCash || 0) > 0 || Number(agent.pendingJars || 0) > 0;
 
@@ -24,6 +24,11 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
   const [reportData, setReportData] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState('');
+  const [showTodayDeliveriesModal, setShowTodayDeliveriesModal] = useState(false);
+  const [todayDeliveriesAgent, setTodayDeliveriesAgent] = useState(null);
+  const [todayDeliveries, setTodayDeliveries] = useState([]);
+  const [todayDeliveriesLoading, setTodayDeliveriesLoading] = useState(false);
+  const [todayDeliveriesError, setTodayDeliveriesError] = useState('');
 
   const fetchAgentReport = async (agentId, timeframe) => {
     if (!agentId) return;
@@ -42,6 +47,29 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
       setReportData(null);
     } finally {
       setReportLoading(false);
+    }
+  };
+
+  const handleOpenTodayDeliveries = async (agent) => {
+    setTodayDeliveriesAgent(agent);
+    setTodayDeliveries([]);
+    setTodayDeliveriesError('');
+    setShowTodayDeliveriesModal(true);
+    setTodayDeliveriesLoading(true);
+    try {
+      const res = await authFetch(`/vendor/agents/${agent._id}/report?timeframe=today`);
+      if (!res?.success) {
+        setTodayDeliveriesError(res?.message || 'Could not load today’s deliveries.');
+        return;
+      }
+
+      setTodayDeliveries(
+        (res.data?.dailyBreakdown || []).flatMap((day) => day.deliveriesList || [])
+      );
+    } catch {
+      setTodayDeliveriesError('Connection failure while loading today’s deliveries.');
+    } finally {
+      setTodayDeliveriesLoading(false);
     }
   };
 
@@ -289,13 +317,10 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
   };
 
   const promptDeleteAgent = (agent) => {
-    setConfirmAction({
-      title: 'Permanently Remove Agent',
-      message: `Permanently delete ${agent.name}'s login account? Pending cash and jars must be settled first. Pending orders will be returned to the open queue; historical records will be retained.`,
-      confirmLabel: 'Permanently remove',
-      danger: true,
-      onConfirm: () => deleteAgent(agent)
-    });
+    const confirmed = window.confirm(
+      `Permanently delete ${agent.name}'s login account?\n\nPending orders will return to the open queue. Historical records will be retained.`
+    );
+    if (confirmed) deleteAgent(agent);
   };
 
   const refreshAgents = async () => {
@@ -327,24 +352,26 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
             Create agents for your vendor account. All agents share the open delivery board and can claim work.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleOpenReportModal}
-          disabled={agents.length === 0}
-          className="inline-flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-sm font-semibold text-sky-400 hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-        >
-          <FileText size={16} />
-          Agent Report
-        </button>
-        <button
-          type="button"
-          onClick={() => { setError(''); setSuccess(''); setShowCreateModal(true); }}
-          disabled={!canCreateAgents}
-          className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Plus size={16} />
-          Add agent
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleOpenReportModal}
+            disabled={agents.length === 0}
+            className="inline-flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-sm font-semibold text-sky-400 hover:bg-sky-500/20 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          >
+            <FileText size={16} />
+            Agent Report
+          </button>
+          <button
+            type="button"
+            onClick={() => { setError(''); setSuccess(''); setShowCreateModal(true); }}
+            disabled={!canCreateAgents}
+            className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Plus size={16} />
+            Add agent
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -550,6 +577,14 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleOpenTodayDeliveries(agent)}
+                    className="inline-flex items-center gap-2 rounded-lg border border-cyan-500/40 px-3 py-2 text-sm font-semibold text-cyan-300 hover:bg-cyan-500/10 cursor-pointer"
+                  >
+                    <PackageCheck size={15} />
+                    Today delivered
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => promptDeleteAgent(agent)}
                     disabled={hasUnsettledBalances(agent) || deletingAgentId === agent._id}
                     title={hasUnsettledBalances(agent) ? 'Settle all cash and jars before removing this agent.' : undefined}
@@ -569,6 +604,110 @@ const VendorAgentsPanel = ({ agents, authFetch, onAgentsUpdated, canCreateAgents
           </ul>
         )}
       </div>
+
+      {showTodayDeliveriesModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowTodayDeliveriesModal(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="today-deliveries-title"
+            className="glass-panel-glow w-full max-w-3xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-cyan-500/30 p-6 space-y-5"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-marine-800 pb-4">
+              <div>
+                <h2 id="today-deliveries-title" className="text-lg font-bold text-white">
+                  Today delivered · {todayDeliveriesAgent?.name || 'Agent'}
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">{todayDeliveriesAgent?.phone}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTodayDeliveriesModal(false)}
+                aria-label="Close today's deliveries"
+                className="rounded-lg p-2 text-slate-400 hover:bg-marine-800 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {todayDeliveriesError && (
+              <div role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-300">
+                {todayDeliveriesError}
+              </div>
+            )}
+            {todayDeliveriesLoading ? (
+              <p className="py-10 text-center text-sm text-slate-400">Loading today’s deliveries...</p>
+            ) : todayDeliveriesError ? null : todayDeliveries.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-400">No deliveries recorded for this agent today.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-marine-800">
+                <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-marine-800 bg-marine-950/30 text-[11px] font-bold uppercase text-slate-400">
+                      <th className="p-3">Time</th>
+                      <th className="p-3">Customer (To Whom)</th>
+                      <th className="p-3">Items</th>
+                      <th className="p-3">Jars</th>
+                      <th className="p-3">Mode</th>
+                      <th className="p-3">Collected</th>
+                      <th className="p-3 text-right">Order Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-marine-800/40">
+                    {todayDeliveries.map((delivery) => (
+                      <tr key={delivery._id} className="hover:bg-marine-card/30">
+                        <td className="whitespace-nowrap p-3 text-slate-400">{delivery.timeLabel}</td>
+                        <td className="p-3">
+                          <div className="font-semibold text-white">{delivery.customerName}</div>
+                          {delivery.customerPhone && (
+                            <div className="text-[11px] text-slate-400">{delivery.customerPhone}</div>
+                          )}
+                          {delivery.deliveryAddress && (
+                            <div className="max-w-[220px] truncate text-[11px] text-slate-500" title={delivery.deliveryAddress}>
+                              {delivery.deliveryAddress}
+                            </div>
+                          )}
+                          {delivery.deliveryNotes && (
+                            <div className="mt-0.5 text-[10px] text-amber-300">{delivery.deliveryNotes}</div>
+                          )}
+                        </td>
+                        <td className="p-3 text-slate-300">{delivery.productsSummary || '—'}</td>
+                        <td className="whitespace-nowrap p-3 font-mono text-slate-300">
+                          Del: {delivery.jarsDelivered} | Ret: {delivery.jarsReturned}
+                        </td>
+                        <td className="p-3">
+                          <span className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-bold ${
+                            delivery.paymentMode === 'CASH'
+                              ? 'border-amber-500/20 bg-amber-500/10 text-amber-300'
+                              : delivery.paymentMode === 'ONLINE'
+                                ? 'border-sky-500/20 bg-sky-500/10 text-sky-400'
+                                : delivery.paymentMode === 'ADJUST FROM ADVANCE'
+                                  ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
+                                  : 'border-slate-500/20 bg-slate-500/10 text-slate-400'
+                          }`}>
+                            {delivery.paymentMode}
+                          </span>
+                        </td>
+                        <td className="p-3 font-mono font-bold text-emerald-400">
+                          Rs. {Number(delivery.cashCollected + delivery.onlineCollected).toLocaleString('en-IN')}
+                        </td>
+                        <td className="p-3 text-right font-mono font-bold text-white">
+                          Rs. {Number(delivery.totalAmount).toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {showReportModal && (
         <div

@@ -90,7 +90,7 @@ exports.getDashboard = async (req, res) => {
     });
 
     const { start, end } = getIndiaDayBounds();
-    const [paymentTotals, completedToday, jarsCollectedToday, assignedToMe, latestSettlements] = await Promise.all([
+    const [paymentTotals, completedToday, todayDeliveredOrders, todayPayments, jarsCollectedToday, assignedToMe, latestSettlements] = await Promise.all([
       Payment.aggregate([
         { $match: {
           vendorId,
@@ -154,6 +154,25 @@ exports.getDashboard = async (req, res) => {
         status: 'delivered',
         deliveryDate: { $gte: start, $lt: end }
       }),
+      Order.find({
+        vendorId,
+        deliveryAgentId: agentId,
+        status: 'delivered',
+        deliveryDate: { $gte: start, $lt: end }
+      })
+        .populate('customerId', 'name phone')
+        .select('customerId products totalAmount bottlesDelivered bottlesReturned deliveryPaymentStatus deliveryDate')
+        .sort({ deliveryDate: -1 })
+        .lean(),
+      Payment.find({
+        vendorId,
+        collectedByAgentId: agentId,
+        paymentMethod: { $in: ['cash', 'online'] },
+        status: 'captured',
+        paymentDate: { $gte: start, $lt: end }
+      })
+        .select('orderId paymentMethod amount')
+        .lean(),
       Order.aggregate([
         {
           $match: {
@@ -178,6 +197,34 @@ exports.getDashboard = async (req, res) => {
         .lean()
     ]);
 
+    const paymentsByOrder = new Map();
+    for (const payment of todayPayments) {
+      if (!payment.orderId) continue;
+      const orderId = payment.orderId.toString();
+      if (!paymentsByOrder.has(orderId)) {
+        paymentsByOrder.set(orderId, { cashCollected: 0, onlineCollected: 0, methods: new Set() });
+      }
+      const orderPayments = paymentsByOrder.get(orderId);
+      if (payment.paymentMethod === 'cash') orderPayments.cashCollected += Number(payment.amount || 0);
+      if (payment.paymentMethod === 'online') orderPayments.onlineCollected += Number(payment.amount || 0);
+      orderPayments.methods.add(payment.paymentMethod);
+    }
+
+    const todayDelivered = todayDeliveredOrders.map((order) => {
+      const orderPayments = paymentsByOrder.get(order._id.toString());
+      const paymentMode = order.deliveryPaymentStatus === 'adjust_from_advance'
+        ? 'ADJUST FROM ADVANCE'
+        : orderPayments
+          ? Array.from(orderPayments.methods).map((method) => method.toUpperCase()).join(' / ')
+          : 'DUE';
+      return {
+        ...order,
+        paymentMode,
+        cashCollected: orderPayments?.cashCollected || 0,
+        onlineCollected: orderPayments?.onlineCollected || 0
+      };
+    });
+
     res.status(200).json({
       success: true,
       ...(pageInfo ? { pagination: pageInfo } : {}),
@@ -193,6 +240,7 @@ exports.getDashboard = async (req, res) => {
           todayOnline: paymentTotals[0]?.todayOnline || 0,
           pendingCash: paymentTotals[0]?.pendingCash || 0
         },
+        todayDelivered,
         settlements: latestSettlements
       }
     });

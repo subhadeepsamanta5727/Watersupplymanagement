@@ -680,7 +680,7 @@ exports.getAgentReport = async (req, res) => {
         deliveryDate: { $gte: rangeStart, $lt: rangeEnd }
       })
         .populate('customerId', 'name phone address')
-        .select('customerId deliveryDate deliveryAddress deliverySlot deliveryNotes products bottlesDelivered bottlesReturned totalAmount')
+        .select('customerId deliveryDate deliveryAddress deliverySlot deliveryNotes products bottlesDelivered bottlesReturned totalAmount deliveryPaymentStatus')
         .sort({ deliveryDate: -1 })
         .lean(),
       Payment.find({
@@ -742,9 +742,11 @@ exports.getAgentReport = async (req, res) => {
       const orderPay = paymentsByOrder.get(ord._id.toString());
       const cashCollected = orderPay?.cash || 0;
       const onlineCollected = orderPay?.online || 0;
-      const paymentMode = orderPay
-        ? Array.from(orderPay.methods).map((m) => m.toUpperCase()).join(' / ')
-        : 'DUE';
+      const paymentMode = ord.deliveryPaymentStatus === 'adjust_from_advance'
+        ? 'ADJUST FROM ADVANCE'
+        : orderPay
+          ? Array.from(orderPay.methods).map((m) => m.toUpperCase()).join(' / ')
+          : 'DUE';
 
       const productsSummary = (ord.products || [])
         .map((p) => `${p.deliveredQuantity ?? p.quantity ?? 0}x ${p.name}`)

@@ -127,9 +127,18 @@ const AgentDashboard = () => {
     }));
     const amountCollected = Number(form.cashCollected || 0);
     const paymentMethod = form.paymentMethod || 'cash';
+    const customer = order.customerId || {};
+    const advanceAmount = Number(
+      customer.advanceAmount ||
+      (Number(customer.balance || 0) < 0 ? Math.abs(Number(customer.balance)) : 0)
+    );
 
     if (!Number.isFinite(amountCollected) || amountCollected < 0) {
       setError('Amount collected must be a valid non-negative amount.');
+      return;
+    }
+    if (paymentMethod === 'advance' && advanceAmount <= 0) {
+      setError('This customer has no advance balance to adjust.');
       return;
     }
     if (paymentMethod === 'online' && !dashboard.vendor?.upiId) {
@@ -146,7 +155,7 @@ const AgentDashboard = () => {
         products,
         bottlesReturned: Number(form.bottlesReturned ?? order.bottlesReturned ?? 0),
         cashCollected: amountCollected,
-        paymentMethod
+        paymentMethod: paymentMethod === 'advance' ? 'due' : paymentMethod
       };
       if (form.deliveryNotes && form.deliveryNotes.trim()) {
         payload.deliveryNotes = form.deliveryNotes.trim();
@@ -178,6 +187,7 @@ const AgentDashboard = () => {
   const currentAgentId = (user?.id || user?._id)?.toString();
   const navigation = [
     { id: 'deliveries', label: 'Delivery board', icon: Truck },
+    { id: 'todayDelivered', label: 'Today Delivered', icon: PackageCheck },
     { id: 'collections', label: 'Cash collection', icon: Wallet }
   ];
 
@@ -206,6 +216,11 @@ const AgentDashboard = () => {
             >
               <Icon size={18} />
               {label}
+              {id === 'todayDelivered' && Number(stats.completedToday) > 0 && (
+                <span className="ml-auto rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-400">
+                  {stats.completedToday}
+                </span>
+              )}
               {id === 'collections' && Number(stats.pendingCash) > 0 && (
                 <span className="ml-auto w-2 h-2 rounded-full bg-amber-400" />
               )}
@@ -245,7 +260,11 @@ const AgentDashboard = () => {
             <div className="lg:hidden rounded-lg bg-cyan-500/10 p-2 text-cyan-300"><Truck size={20} /></div>
             <div className="min-w-0 flex-1">
               <h1 className="font-bold text-lg">
-                {activeTab === 'deliveries' ? 'Shared delivery board' : 'Cash collection'}
+                {activeTab === 'deliveries'
+                  ? 'Shared delivery board'
+                  : activeTab === 'todayDelivered'
+                    ? 'Today Delivered'
+                    : 'Cash collection'}
               </h1>
               <p className="text-xs text-slate-500 truncate mt-0.5">Welcome, {user?.name || 'Delivery agent'}</p>
               {dashboard.vendor?.name && (
@@ -335,6 +354,88 @@ const AgentDashboard = () => {
               </div>
             ))}
           </section>
+
+          {activeTab === 'todayDelivered' && (
+            <section className="glass-panel overflow-hidden rounded-2xl border border-marine-800">
+              <div className="flex items-center justify-between gap-3 border-b border-marine-800 p-4">
+                <div className="flex items-center gap-2">
+                  <PackageCheck size={18} className="text-emerald-400" />
+                  <h2 className="font-bold">Today Delivered</h2>
+                </div>
+                <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-400">
+                  {stats.completedToday || 0}
+                </span>
+              </div>
+              {loading ? (
+                <p className="p-5 text-sm text-slate-500">Loading today's deliveries...</p>
+              ) : !dashboard.todayDelivered?.length ? (
+                <p className="p-5 text-sm text-slate-500">No deliveries completed today yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-marine-800 bg-marine-card text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        <th className="p-3">Time</th>
+                        <th className="p-3">Customer (To Whom)</th>
+                        <th className="p-3">Items</th>
+                        <th className="p-3">Jars</th>
+                        <th className="p-3">Mode</th>
+                        <th className="p-3">Collected</th>
+                        <th className="p-3 text-right">Order Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-marine-800/40">
+                      {dashboard.todayDelivered.map((order) => (
+                        <tr key={order._id} className="hover:bg-marine-card/30">
+                          <td className="whitespace-nowrap p-3 text-slate-400">
+                            {new Date(order.deliveryDate).toLocaleTimeString('en-IN', {
+                              timeZone: 'Asia/Kolkata',
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })}
+                          </td>
+                          <td className="p-3">
+                            <div className="font-semibold text-white">{order.customerId?.name || 'Customer'}</div>
+                            {order.customerId?.phone && (
+                              <div className="text-[11px] text-slate-400">{order.customerId.phone}</div>
+                            )}
+                            <div className="text-[10px] text-slate-500">#{order._id.slice(-6)}</div>
+                          </td>
+                          <td className="p-3 text-slate-300">
+                            {(order.products || [])
+                              .map((product) => `${product.deliveredQuantity ?? product.quantity}x ${product.name}`)
+                              .join(', ') || 'Order items'}
+                          </td>
+                          <td className="whitespace-nowrap p-3 font-mono text-slate-300">
+                            Del: {order.bottlesDelivered || 0} | Ret: {order.bottlesReturned || 0}
+                          </td>
+                          <td className="p-3">
+                            <span className={`inline-flex rounded border px-2 py-0.5 text-[10px] font-bold ${
+                              order.paymentMode === 'CASH'
+                                ? 'border-amber-500/20 bg-amber-500/10 text-amber-300'
+                                : order.paymentMode === 'ONLINE'
+                                  ? 'border-sky-500/20 bg-sky-500/10 text-sky-400'
+                                  : order.paymentMode === 'ADJUST FROM ADVANCE'
+                                    ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
+                                    : 'border-slate-500/20 bg-slate-500/10 text-slate-400'
+                            }`}>
+                              {order.paymentMode}
+                            </span>
+                          </td>
+                          <td className="p-3 font-mono font-bold text-emerald-400">
+                            {formatMoney(Number(order.cashCollected || 0) + Number(order.onlineCollected || 0))}
+                          </td>
+                          <td className="p-3 text-right font-mono font-bold text-white">
+                            {formatMoney(order.totalAmount)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
 
           {activeTab === 'deliveries' && (
             <section className="space-y-4">
@@ -616,12 +717,15 @@ const AgentDashboard = () => {
                                 value={form.paymentMethod || 'cash'}
                                 onChange={(event) => updateDeliveryForm(order._id, {
                                   paymentMethod: event.target.value,
-                                  ...(event.target.value === 'due' ? { cashCollected: 0 } : {})
+                                  ...(['due', 'advance'].includes(event.target.value) ? { cashCollected: 0 } : {})
                                 })}
                                 className="mt-2 w-full rounded-lg border border-marine-700 bg-marine-900 px-3 py-2 text-sm text-white"
                               >
                                 <option value="cash">Cash</option>
                                 <option value="online">Online (UPI)</option>
+                                <option value="advance" disabled={advanceAmount <= 0}>
+                                  Adjust from advance{advanceAmount <= 0 ? ' (no balance)' : ''}
+                                </option>
                                 <option value="due">Due (Pay Later)</option>
                               </select>
                             </label>
@@ -642,8 +746,13 @@ const AgentDashboard = () => {
                           )}
                           <label className="block rounded-xl border border-marine-800 bg-white/70 dark:bg-slate-900/60 p-3">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                              {form.paymentMethod === 'due' ? 'Amount collected' : 'Amount received'}
+                              {['due', 'advance'].includes(form.paymentMethod) ? 'Amount collected' : 'Amount received'}
                             </span>
+                            {form.paymentMethod === 'advance' && (
+                              <span className="mt-1 block text-[11px] text-slate-500">
+                                Apply the customer's {formatMoney(advanceAmount)} advance balance to this delivery.
+                              </span>
+                            )}
                             {form.paymentMethod === 'due' && (
                               <span className="mt-1 block text-[11px] text-slate-500">
                                 No payment collected. Advance or existing dues will be adjusted automatically.
@@ -654,7 +763,7 @@ const AgentDashboard = () => {
                               min="0"
                               step="0.01"
                               value={form.cashCollected ?? 0}
-                              disabled={form.paymentMethod === 'due'}
+                              disabled={['due', 'advance'].includes(form.paymentMethod)}
                               onChange={(event) => updateDeliveryForm(order._id, {
                                 cashCollected: event.target.value
                               })}
@@ -676,7 +785,7 @@ const AgentDashboard = () => {
                             />
                           </label>
                           <p className="text-[11px] text-slate-500">
-                            Collected cash or UPI payments are recorded when you submit. Choose Due to leave the full delivery value unpaid.
+                            Cash or UPI payments are recorded when submitted. Adjust from advance uses the customer's existing credit; Due leaves the balance unpaid.
                           </p>
                           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-marine-800 pt-3">
                             <p className="text-sm font-bold text-white">
