@@ -31,6 +31,11 @@ const purchaseSchema = new mongoose.Schema({
     default: 0,
     min: 0
   },
+  amountPaid: {
+    type: Number,
+    default: 0,
+    min: 0
+  },
   supplierName: {
     type: String,
     trim: true,

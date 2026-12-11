@@ -10,7 +10,7 @@ import {
   AlertTriangle, RefreshCw, CheckCircle, Info, Calendar, Download, Menu, X, Settings,
   IndianRupee, Edit, Activity, MapPin, Eye, EyeOff, Clock, ArrowLeft, History,
   Boxes, ShoppingBag, Layers, TrendingUp, TrendingDown, Tag, Percent,
-  ChevronRight, Lock, UserCheck, Sparkles
+  ChevronRight, Lock, UserCheck, Sparkles, Trash2, CreditCard
 } from 'lucide-react';
 
 const getStockStatus = (stock) => {
@@ -44,6 +44,12 @@ const getIndiaCurrentYear = () => Number(new Intl.DateTimeFormat('en-IN', {
   year: 'numeric'
 }).format(new Date()));
 
+const getSupplierTransactionId = (transaction) => String(
+  transaction?._id ?? transaction?.id ?? transaction?.transactionId ?? ''
+).trim();
+
+const isValidSupplierTransactionId = (id) => /^[a-f\d]{24}$/i.test(id);
+
 const EXPENSE_TYPES = [
   'Fuel',
   'Salary',
@@ -60,7 +66,7 @@ const EXPENSE_TYPES = [
 const VendorDashboard = () => {
   const { logout, user, authFetch, refreshUser } = useAuth();
   const currentIndiaYear = getIndiaCurrentYear();
-  const [activeTab, setActiveTab] = useState('overview'); // overview, subscription, products, inventory, purchases, customers, agents, deliveries, payments, settings
+  const [activeTab, setActiveTab] = useState('overview'); // overview, subscription, products, inventory, purchases, suppliers, customers, agents, deliveries, payments, settings
   const [sidebarOpen, setSidebarOpen] = useState(false);
   
   // Data states
@@ -68,6 +74,9 @@ const VendorDashboard = () => {
   const [availablePlans, setAvailablePlans] = useState([]);
   const [products, setProducts] = useState([]);
   const [purchases, setPurchases] = useState([]);
+  const [supplierTransactions, setSupplierTransactions] = useState([]);
+  const [supplierPayments, setSupplierPayments] = useState([]);
+  const [supplierProfiles, setSupplierProfiles] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [agents, setAgents] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -81,7 +90,23 @@ const VendorDashboard = () => {
   // Form modals
   const [showProductModal, setShowProductModal] = useState(false);
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
+  const [purchasePage, setPurchasePage] = useState(1);
   const [selectedPurchaseBill, setSelectedPurchaseBill] = useState(null);
+  const [selectedSupplierName, setSelectedSupplierName] = useState('');
+  const [showSupplierManagerModal, setShowSupplierManagerModal] = useState(false);
+  const [showSupplierNameModal, setShowSupplierNameModal] = useState(false);
+  const [supplierNameInput, setSupplierNameInput] = useState('');
+  const [supplierPhoneInput, setSupplierPhoneInput] = useState('');
+  const [supplierAddressInput, setSupplierAddressInput] = useState('');
+  const [supplierNameEditTarget, setSupplierNameEditTarget] = useState('');
+  const [showSupplierBalancePaymentModal, setShowSupplierBalancePaymentModal] = useState(false);
+  const [supplierBalancePaymentSupplierName, setSupplierBalancePaymentSupplierName] = useState('');
+  const [showSupplierTransactionModal, setShowSupplierTransactionModal] = useState(false);
+  const [supplierTransactionEditTarget, setSupplierTransactionEditTarget] = useState(null);
+  const [selectedSupplierTransaction, setSelectedSupplierTransaction] = useState(null);
+  const [expandedSupplierTransactionId, setExpandedSupplierTransactionId] = useState('');
+  const [supplierLedgerPage, setSupplierLedgerPage] = useState(1);
+  const [supplierPaymentLedgerPage, setSupplierPaymentLedgerPage] = useState(1);
   const [showPurchaseReportModal, setShowPurchaseReportModal] = useState(false);
   const [reportDate, setReportDate] = useState(() => getDateInputValue());
   const [showCustomerModal, setShowCustomerModal] = useState(false);
@@ -150,9 +175,21 @@ const VendorDashboard = () => {
   const [purchaseSupplier, setPurchaseSupplier] = useState('');
   const [purchaseUnitCost, setPurchaseUnitCost] = useState('');
   const [purchaseTotalAmount, setPurchaseTotalAmount] = useState('');
+  const [purchaseAmountPaid, setPurchaseAmountPaid] = useState('');
   const [purchaseInvoice, setPurchaseInvoice] = useState('');
   const [purchaseNotes, setPurchaseNotes] = useState('');
   const [purchaseDate, setPurchaseDate] = useState('');
+  const [supplierTransactionName, setSupplierTransactionName] = useState('');
+  const [supplierTransactionInvoice, setSupplierTransactionInvoice] = useState('');
+  const [supplierTransactionDate, setSupplierTransactionDate] = useState(getDateInputValue());
+  const [supplierTransactionTotal, setSupplierTransactionTotal] = useState('');
+  const [supplierTransactionInitialPaid, setSupplierTransactionInitialPaid] = useState('');
+  const [supplierTransactionPaymentMethod, setSupplierTransactionPaymentMethod] = useState('cash');
+  const [supplierTransactionNotes, setSupplierTransactionNotes] = useState('');
+  const [supplierPaymentAmount, setSupplierPaymentAmount] = useState('');
+  const [supplierPaymentDate, setSupplierPaymentDate] = useState(getDateInputValue());
+  const [supplierPaymentMethod, setSupplierPaymentMethod] = useState('cash');
+  const [supplierPaymentNotes, setSupplierPaymentNotes] = useState('');
 
   // Form states - Customer
   const [custPhone, setCustPhone] = useState('');
@@ -240,9 +277,10 @@ const VendorDashboard = () => {
         fetchAllPages('/orders/payments'),
         authFetch('/vendor/plans'),
         authFetch('/vendor/agents'),
-        authFetch('/purchases')
+        authFetch('/purchases'),
+        authFetch('/vendor/supplier-transactions')
       ]);
-      const [subRes, prodRes, custRes, orderRes, payRes, plansRes, agentsRes, purchasesRes] = results.map((result) => {
+      const [subRes, prodRes, custRes, orderRes, payRes, plansRes, agentsRes, purchasesRes, supplierTransactionsRes] = results.map((result) => {
         if (result.status === 'rejected') {
           console.error('Failed to load dashboard data:', result.reason);
           return null;
@@ -256,6 +294,11 @@ const VendorDashboard = () => {
 
       if (prodRes?.success) setProducts(prodRes.data);
       if (purchasesRes?.success) setPurchases(purchasesRes.data || []);
+      if (supplierTransactionsRes?.success) {
+        setSupplierTransactions(supplierTransactionsRes.data || []);
+        setSupplierPayments(supplierTransactionsRes.supplierPayments || []);
+        setSupplierProfiles(supplierTransactionsRes.suppliers || []);
+      }
       if (custRes?.success) setCustomers(custRes.data);
       if (orderRes?.success) setOrders(orderRes.data);
       if (payRes?.success) setPayments(payRes.data);
@@ -896,6 +939,7 @@ const VendorDashboard = () => {
 
     const unitCostNum = Number(purchaseUnitCost || 0);
     const totalAmountNum = Number(purchaseTotalAmount) > 0 ? Number(purchaseTotalAmount) : unitCostNum * qty;
+    const amountPaidNum = Math.min(Math.max(Number(purchaseAmountPaid || 0), 0), totalAmountNum);
 
     try {
       const res = await authFetch('/purchases', {
@@ -905,6 +949,7 @@ const VendorDashboard = () => {
           quantity: qty,
           unitCost: unitCostNum,
           totalAmount: totalAmountNum,
+          amountPaid: amountPaidNum,
           supplierName: purchaseSupplier,
           invoiceNumber: purchaseInvoice,
           purchaseDate: purchaseDate ? new Date(purchaseDate).toISOString() : new Date().toISOString(),
@@ -920,6 +965,7 @@ const VendorDashboard = () => {
         setPurchaseSupplier('');
         setPurchaseUnitCost('');
         setPurchaseTotalAmount('');
+        setPurchaseAmountPaid('');
         setPurchaseInvoice('');
         setPurchaseNotes('');
         setPurchaseDate('');
@@ -929,6 +975,305 @@ const VendorDashboard = () => {
       }
     } catch (err) {
       setError('Connection failure');
+    }
+  };
+
+  const handleOpenSupplierTransactionModal = (transaction = null, defaultSupplierName = '') => {
+    const prefillSupplier = typeof defaultSupplierName === 'string' ? defaultSupplierName : '';
+    setSupplierTransactionEditTarget(transaction);
+    setSupplierTransactionName(transaction?.supplierName || prefillSupplier);
+    setSupplierTransactionInvoice(transaction?.invoiceNumber || '');
+    setSupplierTransactionDate(
+      transaction?.transactionDate ? getDateInputValue(new Date(transaction.transactionDate)) : getDateInputValue()
+    );
+    setSupplierTransactionTotal(transaction ? String(transaction.totalAmount) : '');
+    setSupplierTransactionInitialPaid(transaction ? String(transaction.amountPaid) : '');
+    setSupplierTransactionPaymentMethod('cash');
+    setSupplierTransactionNotes(transaction?.notes || '');
+    setError('');
+    setSuccess('');
+    setShowSupplierTransactionModal(true);
+  };
+
+  const handleCreateSupplierTransaction = async (e) => {
+    e.preventDefault();
+    const totalAmount = Number(supplierTransactionTotal);
+    const amountPaid = Number(supplierTransactionInitialPaid || 0);
+    const transactionId = getSupplierTransactionId(supplierTransactionEditTarget);
+    if (!supplierTransactionName.trim()) return setError('Supplier name is required.');
+    if (!Number.isFinite(totalAmount) || totalAmount <= 0) return setError('Enter a total amount greater than zero.');
+    if (supplierTransactionEditTarget && !isValidSupplierTransactionId(transactionId)) {
+      return setError('This transaction has no valid ID. Refresh the supplier list and try again.');
+    }
+    if (!supplierTransactionEditTarget && (!Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > totalAmount)) {
+      return setError('Initial payment must be between zero and the total amount.');
+    }
+    if (supplierTransactionEditTarget && (!Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > totalAmount)) {
+      return setError('Amount paid must be between zero and the total amount.');
+    }
+
+    setError('');
+    setSuccess('');
+    try {
+      const payload = {
+        supplierName: supplierTransactionName.trim(),
+        invoiceNumber: supplierTransactionInvoice.trim(),
+        transactionDate: supplierTransactionDate,
+        totalAmount,
+        amountPaid,
+        notes: supplierTransactionNotes.trim()
+      };
+      if (!supplierTransactionEditTarget) {
+        payload.paymentMethod = supplierTransactionPaymentMethod;
+      }
+      const result = await authFetch(
+        supplierTransactionEditTarget
+          ? `/vendor/supplier-transactions/${transactionId}`
+          : '/vendor/supplier-transactions',
+        {
+          method: supplierTransactionEditTarget ? 'PUT' : 'POST',
+          body: JSON.stringify(payload)
+        }
+      );
+      if (!result.success) {
+        setError(result.message || 'Could not create the supplier transaction.');
+        return;
+      }
+
+      setShowSupplierTransactionModal(false);
+      setSupplierTransactionEditTarget(null);
+      setSuccess(supplierTransactionEditTarget ? 'Supplier transaction updated.' : 'Supplier transaction recorded.');
+      await fetchData();
+    } catch (err) {
+      console.error('Failed to create supplier transaction:', err);
+      setError('Connection failure while recording supplier transaction.');
+    }
+  };
+
+  const handleDeleteSupplierTransaction = async (transaction) => {
+    const transactionId = getSupplierTransactionId(transaction);
+    if (!isValidSupplierTransactionId(transactionId)) {
+      setError('This transaction has no valid ID. Refresh the supplier list and try again.');
+      return;
+    }
+    const reference = transaction.invoiceNumber || `TRX-${transactionId.slice(-6).toUpperCase()}`;
+    if (!window.confirm(`Delete supplier transaction ${reference} and its payment history? This cannot be undone.`)) return;
+    setError('');
+    setSuccess('');
+    try {
+      const result = await authFetch(`/vendor/supplier-transactions/${transactionId}`, {
+        method: 'DELETE'
+      });
+      if (!result.success) {
+        setError(result.message || 'Could not delete the supplier transaction.');
+        return;
+      }
+      setExpandedSupplierTransactionId('');
+      setSuccess('Supplier transaction deleted.');
+      await fetchData();
+    } catch (err) {
+      console.error('Failed to delete supplier transaction:', err);
+      setError('Connection failure while deleting supplier transaction.');
+    }
+  };
+
+  const handleOpenSupplierManagerModal = () => {
+    setError('');
+    setShowSupplierManagerModal(true);
+  };
+
+  const handleOpenSupplierNameModal = (supplierOrName = '') => {
+    const supplierObj = typeof supplierOrName === 'string'
+      ? suppliers.find((s) => s.name.toLowerCase() === supplierOrName.toLowerCase())
+      : supplierOrName;
+    const targetName = typeof supplierOrName === 'string' ? supplierOrName : (supplierObj?.name || '');
+    setSupplierNameEditTarget(targetName);
+    setSupplierNameInput(targetName);
+    setSupplierPhoneInput(supplierObj?.phone || '');
+    setSupplierAddressInput(supplierObj?.address || '');
+    setError('');
+    setShowSupplierNameModal(true);
+  };
+
+  const handleRenameSupplier = async (event) => {
+    event.preventDefault();
+    const newSupplierName = supplierNameInput.trim();
+    const phone = supplierPhoneInput.trim();
+    const address = supplierAddressInput.trim();
+    if (!newSupplierName || newSupplierName.length > 120) {
+      setError('Supplier name is required and must be 120 characters or fewer.');
+      return;
+    }
+    const isEditingSupplier = Boolean(supplierNameEditTarget);
+
+    setError('');
+    setSuccess('');
+    try {
+      const result = await authFetch('/vendor/supplier-transactions/suppliers', {
+        method: isEditingSupplier ? 'PUT' : 'POST',
+        body: JSON.stringify(isEditingSupplier
+          ? { supplierName: supplierNameEditTarget, newSupplierName, phone, address }
+          : { supplierName: newSupplierName, phone, address })
+      });
+      if (!result.success) {
+        setError(result.message || (isEditingSupplier ? 'Could not update the supplier.' : 'Could not add the supplier.'));
+        return;
+      }
+
+      setShowSupplierNameModal(false);
+      setSupplierNameEditTarget('');
+      if (isEditingSupplier && selectedSupplierName.toLowerCase() === supplierNameEditTarget.toLowerCase()) {
+        setSelectedSupplierName(newSupplierName);
+      }
+      setSuccess(isEditingSupplier ? 'Supplier updated.' : 'Supplier added.');
+      await fetchData();
+    } catch (err) {
+      console.error('Failed to save supplier:', err);
+      setError('Connection failure while saving the supplier.');
+    }
+  };
+
+  const handleDeleteSupplier = async (supplier) => {
+    if (!supplier?.name) return;
+    const transactionCount = supplier.transactionCount || 0;
+    const supplierPaymentCount = supplier.supplierPayments?.length || 0;
+    if (!window.confirm(
+      `Remove supplier "${supplier.name}" and all ${transactionCount} bills, ${supplierPaymentCount} supplier-level payments, and related payment history? This cannot be undone. Stock purchases are not affected.`
+    )) return;
+
+    setError('');
+    setSuccess('');
+    try {
+      const result = await authFetch('/vendor/supplier-transactions/suppliers', {
+        method: 'DELETE',
+        body: JSON.stringify({ supplierName: supplier.name })
+      });
+      if (!result.success) {
+        setError(result.message || 'Could not remove the supplier.');
+        return;
+      }
+
+      if (selectedSupplierName.toLowerCase() === supplier.name.toLowerCase()) {
+        setSelectedSupplierName('');
+        if (activeTab === 'supplierDetails') setActiveTab('suppliers');
+      }
+      setSuccess('Supplier and its transactions removed.');
+      await fetchData();
+    } catch (err) {
+      console.error('Failed to remove supplier:', err);
+      setError('Connection failure while removing the supplier.');
+    }
+  };
+
+  const handleOpenSupplierPaymentModal = (transaction) => {
+    setSelectedSupplierTransaction(transaction);
+    setSupplierPaymentAmount('');
+    setSupplierPaymentDate(getDateInputValue());
+    setSupplierPaymentMethod('cash');
+    setSupplierPaymentNotes('');
+    setError('');
+    setSuccess('');
+  };
+
+  const handleAddSupplierPayment = async (e) => {
+    e.preventDefault();
+    if (!selectedSupplierTransaction) return;
+    const transactionId = getSupplierTransactionId(selectedSupplierTransaction);
+    if (!isValidSupplierTransactionId(transactionId)) {
+      setError('This transaction has no valid ID. Refresh the supplier list and try again.');
+      return;
+    }
+    const amount = Number(supplierPaymentAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return setError('Enter a payment amount greater than zero.');
+    }
+    if (amount > Number(selectedSupplierTransaction.balanceAmount || 0)) {
+      return setError('Payment cannot exceed the remaining balance.');
+    }
+
+    setError('');
+    setSuccess('');
+    try {
+      const result = await authFetch(
+        `/vendor/supplier-transactions/${transactionId}/payments`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            amount,
+            paymentDate: supplierPaymentDate,
+            paymentMethod: supplierPaymentMethod,
+            notes: supplierPaymentNotes.trim()
+          })
+        }
+      );
+      if (!result.success) {
+        setError(result.message || 'Could not record this supplier payment.');
+        return;
+      }
+
+      setSelectedSupplierTransaction(null);
+      setSuccess('Supplier payment recorded.');
+      await fetchData();
+    } catch (err) {
+      console.error('Failed to record supplier payment:', err);
+      setError('Connection failure while recording supplier payment.');
+    }
+  };
+
+  const handleOpenSupplierBalancePaymentModal = (defaultSupplierName = '') => {
+    const preferredName = typeof defaultSupplierName === 'string' ? defaultSupplierName : '';
+    const preferredSupplier = preferredName
+      ? suppliers.find((supplier) => supplier.name.toLowerCase() === preferredName.toLowerCase())
+      : null;
+    const firstSupplierWithBalance = preferredSupplier || suppliers.find((supplier) => supplier.balanceAmount > 0);
+    setSupplierBalancePaymentSupplierName(firstSupplierWithBalance?.name || '');
+    setSupplierPaymentAmount('');
+    setSupplierPaymentDate(getDateInputValue());
+    setSupplierPaymentMethod('cash');
+    setError('');
+    setSuccess('');
+    setShowSupplierBalancePaymentModal(true);
+  };
+
+  const handleRecordSupplierBalancePayment = async (event) => {
+    event.preventDefault();
+    const amount = Number(supplierPaymentAmount);
+    if (!supplierBalancePaymentTarget) {
+      setError('Select a supplier with an outstanding balance.');
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError('Enter a payment amount greater than zero.');
+      return;
+    }
+    if (amount > supplierBalancePaymentTarget.balanceAmount) {
+      setError('Payment cannot exceed the supplier outstanding balance.');
+      return;
+    }
+
+    setError('');
+    setSuccess('');
+    try {
+      const result = await authFetch('/vendor/supplier-transactions/supplier-payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          supplierName: supplierBalancePaymentTarget.name,
+          amount,
+          paymentDate: supplierPaymentDate,
+          paymentMethod: supplierPaymentMethod
+        })
+      });
+      if (!result.success) {
+        setError(result.message || 'Could not record this supplier payment.');
+        return;
+      }
+
+      setShowSupplierBalancePaymentModal(false);
+      setSuccess('Supplier payment recorded against the overall balance.');
+      await fetchData();
+    } catch (err) {
+      console.error('Failed to record supplier balance payment:', err);
+      setError('Connection failure while recording supplier payment.');
     }
   };
 
@@ -1240,12 +1585,142 @@ const VendorDashboard = () => {
   const isSubActive = subStatus && subStatus.active;
   const pendingOrdersCount = (orders || []).filter(o => o.status === 'pending').length;
   const lowStockCount = (products || []).filter(p => Number(p.stock || 0) < 5).length;
+  const suppliers = (supplierTransactions || []).reduce((list, transaction) => {
+    const name = String(transaction.supplierName || '').trim();
+    const existing = list.find((supplier) => supplier.name.toLowerCase() === name.toLowerCase());
+    const transactionDate = transaction.transactionDate ? new Date(transaction.transactionDate) : null;
+    const totalAmount = Number(transaction.totalAmount || 0);
+    const amountPaid = Number(transaction.amountPaid || 0);
+
+    if (existing) {
+      existing.totalAmount += totalAmount;
+      existing.amountPaid += amountPaid;
+      existing.balanceAmount += Math.max(
+        totalAmount - amountPaid,
+        0
+      );
+      existing.transactionCount += 1;
+      existing.transactions.push(transaction);
+      if (transactionDate && (!existing.lastTransactionDate || transactionDate > existing.lastTransactionDate)) {
+        existing.lastTransactionDate = transactionDate;
+      }
+      return list;
+    }
+
+    list.push({
+      name,
+      totalAmount,
+      amountPaid,
+      balanceAmount: Math.max(
+        totalAmount - amountPaid,
+        0
+      ),
+      transactionCount: 1,
+      lastTransactionDate: transactionDate,
+      transactions: [transaction],
+      supplierPayments: []
+    });
+    return list;
+  }, []).sort((a, b) => b.totalAmount - a.totalAmount);
+  (supplierPayments || []).forEach((payment) => {
+    const name = String(payment.supplierName || '').trim();
+    if (!name) return;
+    let supplier = suppliers.find((item) => item.name.toLowerCase() === name.toLowerCase());
+    if (!supplier) {
+      supplier = {
+        name,
+        totalAmount: 0,
+        amountPaid: 0,
+        balanceAmount: 0,
+        transactionCount: 0,
+        lastTransactionDate: null,
+        transactions: [],
+        supplierPayments: []
+      };
+      suppliers.push(supplier);
+    }
+
+    const amount = Number(payment.amount || 0);
+    const paymentDate = payment.paymentDate ? new Date(payment.paymentDate) : null;
+    supplier.amountPaid += amount;
+    supplier.balanceAmount = Math.max(supplier.balanceAmount - amount, 0);
+    supplier.supplierPayments.push(payment);
+    if (paymentDate && (!supplier.lastTransactionDate || paymentDate > supplier.lastTransactionDate)) {
+      supplier.lastTransactionDate = paymentDate;
+    }
+  });
+  (supplierProfiles || []).forEach((profile) => {
+    const name = String(profile.name || '').trim();
+    if (!name) return;
+    const existing = suppliers.find((supplier) => supplier.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      existing.phone = profile.phone || '';
+      existing.address = profile.address || '';
+      return;
+    }
+    suppliers.push({
+      name,
+      phone: profile.phone || '',
+      address: profile.address || '',
+      totalAmount: 0,
+      amountPaid: 0,
+      balanceAmount: 0,
+      transactionCount: 0,
+      lastTransactionDate: null,
+      transactions: [],
+      supplierPayments: []
+    });
+  });
+  suppliers.sort((a, b) => b.totalAmount - a.totalAmount);
+  const supplierCount = suppliers.length;
+  const selectedSupplier = suppliers.find(
+    (supplier) => supplier.name.toLowerCase() === selectedSupplierName.toLowerCase()
+  );
+  const supplierBalancePaymentTarget = suppliers.find(
+    (supplier) => supplier.name.toLowerCase() === supplierBalancePaymentSupplierName.toLowerCase()
+  );
+  const supplierLedgerCutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+  const selectedSupplierTransactions = selectedSupplier
+    ? [...selectedSupplier.transactions].filter((transaction) => {
+      const transactionTime = new Date(transaction.transactionDate || transaction.createdAt).getTime();
+      return Number.isFinite(transactionTime) && transactionTime >= supplierLedgerCutoff;
+    }).sort(
+      (a, b) => new Date(b.transactionDate || b.createdAt) - new Date(a.transactionDate || a.createdAt)
+    )
+    : [];
+  const selectedSupplierPayments = selectedSupplier
+    ? [...selectedSupplier.supplierPayments]
+      .filter((payment) => {
+        const paymentTime = new Date(payment.paymentDate || payment.createdAt).getTime();
+        return Number.isFinite(paymentTime) && paymentTime >= supplierLedgerCutoff;
+      })
+      .sort((a, b) => new Date(b.paymentDate || b.createdAt) - new Date(a.paymentDate || a.createdAt))
+    : [];
+  const supplierLedgerPageSize = 10;
+  const supplierLedgerPageCount = Math.max(1, Math.ceil(selectedSupplierTransactions.length / supplierLedgerPageSize));
+  const supplierPaymentLedgerPageCount = Math.max(1, Math.ceil(selectedSupplierPayments.length / supplierLedgerPageSize));
+  const currentSupplierLedgerPage = Math.min(supplierLedgerPage, supplierLedgerPageCount);
+  const currentSupplierPaymentLedgerPage = Math.min(supplierPaymentLedgerPage, supplierPaymentLedgerPageCount);
+  const paginatedSupplierTransactions = selectedSupplierTransactions.slice(
+    (currentSupplierLedgerPage - 1) * supplierLedgerPageSize,
+    currentSupplierLedgerPage * supplierLedgerPageSize
+  );
+  const paginatedSupplierPayments = selectedSupplierPayments.slice(
+    (currentSupplierPaymentLedgerPage - 1) * supplierLedgerPageSize,
+    currentSupplierPaymentLedgerPage * supplierLedgerPageSize
+  );
+  useEffect(() => {
+    setSupplierLedgerPage(1);
+    setSupplierPaymentLedgerPage(1);
+    setExpandedSupplierTransactionId('');
+  }, [selectedSupplierName]);
   const userInitials = user?.name
     ? user.name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
     : 'VA';
 
   const isItemActive = (id) => {
     if (id === 'customers') return activeTab === 'customers' || activeTab === 'customerRecords';
+    if (id === 'suppliers') return activeTab === 'suppliers' || activeTab === 'supplierDetails';
     return activeTab === id;
   };
 
@@ -1292,6 +1767,13 @@ const VendorDashboard = () => {
           icon: <ShoppingBag size={17} />,
           requiresSub: true,
           badge: purchases.length > 0 ? { label: purchases.length, color: 'slate' } : null
+        },
+        {
+          id: 'suppliers',
+          label: 'Suppliers',
+          icon: <Building size={17} />,
+          requiresSub: true,
+          badge: supplierCount > 0 ? { label: supplierCount, color: 'slate' } : null
         }
       ]
     },
@@ -2530,6 +3012,7 @@ const VendorDashboard = () => {
                   setPurchaseSupplier('');
                   setPurchaseUnitCost('');
                   setPurchaseTotalAmount('');
+                  setPurchaseAmountPaid('');
                   setPurchaseInvoice('');
                   setPurchaseNotes('');
                   setPurchaseDate(new Date().toISOString().split('T')[0]);
@@ -2615,6 +3098,7 @@ const VendorDashboard = () => {
                                 setPurchaseSupplier('');
                                 setPurchaseUnitCost('');
                                 setPurchaseTotalAmount('');
+                                setPurchaseAmountPaid('');
                                 setPurchaseInvoice('');
                                 setPurchaseNotes('');
                                 setPurchaseDate(new Date().toISOString().split('T')[0]);
@@ -2643,7 +3127,20 @@ const VendorDashboard = () => {
         )}
 
         {/* PURCHASES TAB */}
-        {activeTab === 'purchases' && (
+        {activeTab === 'purchases' && (() => {
+          const thirtyDaysCutoff = Date.now() - (30 * 24 * 60 * 60 * 1000);
+          const recentPurchases = purchases.filter((pur) => {
+            const dt = new Date(pur.purchaseDate || pur.createdAt).getTime();
+            return Number.isFinite(dt) && dt >= thirtyDaysCutoff;
+          });
+          const purchasesPageSize = 10;
+          const totalPurchasePages = Math.max(1, Math.ceil(recentPurchases.length / purchasesPageSize));
+          const currentPurchasePage = Math.min(purchasePage, totalPurchasePages);
+          const paginatedPurchases = recentPurchases.slice(
+            (currentPurchasePage - 1) * purchasesPageSize,
+            currentPurchasePage * purchasesPageSize
+          );
+          return (
           <section className="space-y-6 animate-tab-transition">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
               <div>
@@ -2689,23 +3186,23 @@ const VendorDashboard = () => {
               <div className="glass-panel p-4 rounded-2xl border border-marine-800">
                 <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Total Procurement Spend</span>
                 <span className="text-2xl font-extrabold text-white mt-1 block">
-                  Rs. {purchases.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0).toLocaleString('en-IN')}
+                  Rs. {recentPurchases.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0).toLocaleString('en-IN')}
                 </span>
-                <span className="text-[11px] text-slate-400 mt-1 block">Overall supplier billing</span>
+                <span className="text-[11px] text-slate-400 mt-1 block">Last 30 days billing</span>
               </div>
               <div className="glass-panel p-4 rounded-2xl border border-marine-800">
                 <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Total Jars Purchased</span>
                 <span className="text-2xl font-extrabold text-emerald-400 mt-1 block">
-                  +{purchases.reduce((sum, p) => sum + Number(p.quantity || 0), 0)} <span className="text-xs font-normal text-slate-400">units</span>
+                  +{recentPurchases.reduce((sum, p) => sum + Number(p.quantity || 0), 0)} <span className="text-xs font-normal text-slate-400">units</span>
                 </span>
-                <span className="text-[11px] text-emerald-400/80 mt-1 block">Inward restock volume</span>
+                <span className="text-[11px] text-emerald-400/80 mt-1 block">Last 30 days inward volume</span>
               </div>
               <div className="glass-panel p-4 rounded-2xl border border-marine-800">
                 <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Purchase Bills</span>
                 <span className="text-2xl font-extrabold text-sky-400 mt-1 block">
-                  {purchases.length} <span className="text-xs font-normal text-slate-400">invoices</span>
+                  {recentPurchases.length} <span className="text-xs font-normal text-slate-400">invoices</span>
                 </span>
-                <span className="text-[11px] text-slate-400 mt-1 block">Logged purchase records</span>
+                <span className="text-[11px] text-slate-400 mt-1 block">Last 30 days purchase records</span>
               </div>
             </div>
 
@@ -2721,11 +3218,13 @@ const VendorDashboard = () => {
                       <th className="p-4">Supplier / Source</th>
                       <th className="p-4">Unit Cost</th>
                       <th className="p-4">Total Amount</th>
+                      <th className="p-4">Amount Paid</th>
+                      <th className="p-4">Balance Amount</th>
                       <th className="p-4">Notes</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-marine-800/40 text-sm">
-                    {purchases.map((pur) => (
+                    {paginatedPurchases.map((pur) => (
                       <tr
                         key={pur._id}
                         onClick={() => setSelectedPurchaseBill(pur)}
@@ -2746,21 +3245,458 @@ const VendorDashboard = () => {
                         <td className="p-4 text-slate-300">{pur.supplierName || 'Self / Plant'}</td>
                         <td className="p-4 font-medium text-slate-300">Rs. {pur.unitCost || 0}</td>
                         <td className="p-4 font-bold text-white">Rs. {Number(pur.totalAmount || 0).toLocaleString('en-IN')}</td>
+                        <td className="p-4 font-bold text-emerald-400">Rs. {Number(pur.amountPaid || 0).toLocaleString('en-IN')}</td>
+                        <td className="p-4 font-bold text-amber-300">
+                          Rs. {Number(pur.balanceAmount ?? Math.max(Number(pur.totalAmount || 0) - Number(pur.amountPaid || 0), 0)).toLocaleString('en-IN')}
+                        </td>
                         <td className="p-4 text-xs text-slate-400 max-w-[150px] truncate" title={pur.notes}>
-                          {pur.notes || 'â€”'}
+                          {pur.notes || '\u2014'}
                         </td>
                       </tr>
                     ))}
-                    {purchases.length === 0 && (
+                    {recentPurchases.length === 0 && (
                       <tr>
-                        <td colSpan="8" className="p-8 text-center text-sm text-slate-500">
-                          No purchases recorded yet. Click "+ Record New Purchase" to log inward stock.
+                        <td colSpan="10" className="p-8 text-center text-sm text-slate-500">
+                          No purchases recorded in the last 30 days. Click &quot;+ Record New Purchase&quot; to log inward stock.
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
+              {recentPurchases.length > purchasesPageSize && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-marine-800 px-4 py-3 text-xs">
+                  <span className="text-slate-400">
+                    Showing {Math.min((currentPurchasePage - 1) * purchasesPageSize + 1, recentPurchases.length)}
+                    &ndash;{Math.min(currentPurchasePage * purchasesPageSize, recentPurchases.length)}
+                    {' '}of {recentPurchases.length} (last 30 days)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={currentPurchasePage <= 1}
+                      onClick={() => setPurchasePage(currentPurchasePage - 1)}
+                      className="rounded border border-marine-700 px-3 py-1.5 text-slate-300 hover:bg-marine-800 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-slate-400">
+                      Page {currentPurchasePage} of {totalPurchasePages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={currentPurchasePage >= totalPurchasePages}
+                      onClick={() => setPurchasePage(currentPurchasePage + 1)}
+                      className="rounded border border-marine-700 px-3 py-1.5 text-slate-300 hover:bg-marine-800 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+          );
+        })()}
+
+        {/* SUPPLIERS TAB */}
+        {activeTab === 'suppliers' && (
+          <section className="space-y-6 animate-tab-transition">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+              <div>
+                <h1 className="text-xl md:text-2xl font-bold text-white flex items-center gap-2.5">
+                  <Building className="text-sky-400" size={24} />
+                  Suppliers
+                </h1>
+                <p className="text-xs md:text-sm text-slate-400 mt-1">
+                  Manage supplier bills and payments independently from inventory.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenSupplierManagerModal}
+                  className="flex items-center justify-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-2 text-sm font-semibold text-sky-300 transition-colors hover:bg-sky-500/20"
+                >
+                  <Building size={16} />
+                  Manage Suppliers
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="glass-panel p-4 rounded-2xl border border-marine-800">
+                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Suppliers</span>
+                <span className="text-2xl font-extrabold text-white mt-1 block">{supplierCount}</span>
+                <span className="text-[11px] text-slate-400 mt-1 block">Supplier accounts</span>
+              </div>
+              <div className="glass-panel p-4 rounded-2xl border border-marine-800">
+                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Outstanding Balance</span>
+                <span className="text-2xl font-extrabold text-amber-300 mt-1 block">
+                  Rs. {suppliers.reduce((sum, supplier) => sum + supplier.balanceAmount, 0).toLocaleString('en-IN')}
+                </span>
+                <span className="text-[11px] text-amber-400/80 mt-1 block">Remaining supplier balances</span>
+              </div>
+            </div>
+
+            <div className="glass-panel rounded-2xl border border-marine-800 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-marine-800 bg-marine-card text-xs font-bold uppercase tracking-wider text-slate-400">
+                      <th className="p-4">Supplier</th>
+                      <th className="p-4">Balance Amount</th>
+                      <th className="p-4">Last Transaction</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-marine-800/40 text-sm">
+                    {suppliers.map((supplier) => (
+                      <tr
+                        key={supplier.name}
+                        onClick={() => {
+                          setSelectedSupplierName(supplier.name);
+                          setActiveTab('supplierDetails');
+                          setError('');
+                          setSuccess('');
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setSelectedSupplierName(supplier.name);
+                            setActiveTab('supplierDetails');
+                            setError('');
+                            setSuccess('');
+                          }
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        title={`Open ${supplier.name} details`}
+                        className="hover:bg-marine-card/30 transition-colors cursor-pointer focus:outline-none focus:bg-marine-card/40"
+                      >
+                        <td className="p-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400">
+                              <Building size={16} />
+                            </div>
+                            <div>
+                              <div className="font-semibold text-white">{supplier.name}</div>
+                              {(supplier.phone || supplier.address) ? (
+                                <div className="text-[11px] text-slate-400 mt-0.5 truncate max-w-[260px]">
+                                  {[supplier.phone, supplier.address].filter(Boolean).join(' · ')}
+                                </div>
+                              ) : (
+                                <div className="text-[11px] text-slate-500 mt-0.5">Click to view details &amp; ledger</div>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-4 font-bold text-amber-300">Rs. {supplier.balanceAmount.toLocaleString('en-IN')}</td>
+                        <td className="p-4 text-slate-300">
+                          {supplier.lastTransactionDate
+                            ? supplier.lastTransactionDate.toLocaleDateString('en-IN')
+                            : 'N/A'}
+                        </td>
+                      </tr>
+                    ))}
+                    {suppliers.length === 0 && (
+                      <tr>
+                        <td colSpan="3" className="p-8 text-center text-sm text-slate-500">
+                          No supplier transactions yet. Click "New Supplier Transaction" to add one.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* SUPPLIER DETAILS PAGE */}
+        {activeTab === 'supplierDetails' && selectedSupplier && (
+          <section className="space-y-6 animate-tab-transition">
+            {/* Back Button + Supplier Header + Action Buttons */}
+            <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-4">
+              <div className="flex items-start gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('suppliers');
+                    setSelectedSupplierName('');
+                    setError('');
+                    setSuccess('');
+                  }}
+                  className="p-2.5 bg-marine-card hover:bg-marine-800 border border-marine-800 rounded-xl cursor-pointer transition-colors shrink-0"
+                  title="Back to Suppliers"
+                  aria-label="Back to Suppliers"
+                >
+                  <ArrowLeft size={18} className="text-slate-300" />
+                </button>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="text-xl md:text-2xl font-bold text-white flex items-center gap-2">
+                      <Building size={22} className="text-sky-400" />
+                      {selectedSupplier.name}
+                    </h1>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                    <span>
+                      Phone: <strong className="text-slate-200">{selectedSupplier.phone || 'Not set'}</strong>
+                    </span>
+                    <span>
+                      Address: <strong className="text-slate-200">{selectedSupplier.address || 'Not set'}</strong>
+                    </span>
+                    <span>
+                      {selectedSupplier.transactionCount} bills &middot; Last:{' '}
+                      {selectedSupplier.lastTransactionDate
+                        ? selectedSupplier.lastTransactionDate.toLocaleDateString('en-IN')
+                        : 'N/A'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
+                <button
+                  type="button"
+                  onClick={() => handleOpenSupplierBalancePaymentModal(selectedSupplier.name)}
+                  disabled={selectedSupplier.balanceAmount <= 0}
+                  className="flex items-center justify-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                >
+                  <CreditCard size={16} />
+                  Add Payment
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenSupplierTransactionModal(null, selectedSupplier.name)}
+                  className="flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-500 cursor-pointer"
+                >
+                  <Plus size={16} />
+                  Add Transaction
+                </button>
+              </div>
+            </div>
+
+            {/* Summary Cards */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="glass-panel rounded-2xl border border-marine-800 p-4">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400">Total Amount</span>
+                <span className="mt-1 block text-2xl font-extrabold text-white">Rs. {selectedSupplier.totalAmount.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="glass-panel rounded-2xl border border-marine-800 p-4">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400">Amount Paid</span>
+                <span className="mt-1 block text-2xl font-extrabold text-emerald-400">Rs. {selectedSupplier.amountPaid.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="glass-panel rounded-2xl border border-marine-800 p-4">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400">Balance</span>
+                <span className="mt-1 block text-2xl font-extrabold text-amber-300">Rs. {selectedSupplier.balanceAmount.toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+
+            {/* Ledger List */}
+            <div className="glass-panel rounded-2xl border border-marine-800 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-marine-800 bg-marine-card/50 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-white uppercase tracking-wider">Supplier Ledger</h2>
+                <span className="text-[11px] text-slate-400">
+                  Showing bills and payments from the last 90 days. Balance summary includes older activity.
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+                  <thead className="bg-marine-card text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <tr className="border-b border-marine-800">
+                      <th className="p-3.5">Transaction Date</th>
+                      <th className="p-3.5">Reference</th>
+                      <th className="p-3.5">Notes</th>
+                      <th className="p-3.5 text-right">Total Amount</th>
+                      <th className="p-3.5 text-right">Paid</th>
+                      <th className="p-3.5 text-right">Balance</th>
+                      <th className="p-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-marine-800/40">
+                    {paginatedSupplierTransactions.map((transaction) => {
+                      const transactionId = getSupplierTransactionId(transaction);
+                      const total = Number(transaction.totalAmount || 0);
+                      const paid = Number(transaction.amountPaid || 0);
+                      const balance = Number(transaction.balanceAmount ?? Math.max(total - paid, 0));
+                      const transactionPayments = (transaction.payments || []).filter((payment) => {
+                        const paymentTime = new Date(payment.paymentDate || payment.createdAt).getTime();
+                        return Number.isFinite(paymentTime) && paymentTime >= supplierLedgerCutoff;
+                      });
+                      return (
+                        <React.Fragment key={transactionId || `${transaction.invoiceNumber}-${transaction.transactionDate}`}>
+                          <tr className="hover:bg-marine-card/30">
+                            <td className="p-3.5 text-slate-300">
+                              {transaction.transactionDate
+                                ? new Date(transaction.transactionDate).toLocaleDateString('en-IN')
+                                : 'N/A'}
+                            </td>
+                            <td className="p-3.5 font-mono text-xs text-sky-400">
+                              {transaction.invoiceNumber || `TRX-${String(transaction._id || '').slice(-6).toUpperCase()}`}
+                            </td>
+                            <td className="p-3.5 text-slate-300">{transaction.notes || '-'}</td>
+                            <td className="p-3.5 text-right font-semibold text-white">Rs. {total.toLocaleString('en-IN')}</td>
+                            <td className="p-3.5 text-right font-semibold text-emerald-400">Rs. {paid.toLocaleString('en-IN')}</td>
+                            <td className="p-3.5 text-right font-semibold text-amber-300">Rs. {balance.toLocaleString('en-IN')}</td>
+                            <td className="p-3.5 text-right">
+                              <div className="inline-flex items-center gap-2">
+                                {transactionPayments.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedSupplierTransactionId(
+                                      expandedSupplierTransactionId === transactionId ? '' : transactionId
+                                    )}
+                                    className="rounded border border-sky-500/30 bg-sky-500/10 p-1.5 text-sky-300 hover:bg-sky-500/20 cursor-pointer"
+                                    title="Show payment history"
+                                    aria-label="Show payment history"
+                                  >
+                                    <History size={16} />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenSupplierTransactionModal(transaction)}
+                                  className="rounded border border-sky-500/30 bg-sky-500/10 p-1.5 text-sky-300 hover:bg-sky-500/20 cursor-pointer"
+                                  title="Edit transaction"
+                                  aria-label="Edit transaction"
+                                >
+                                  <Edit size={16} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSupplierTransaction(transaction)}
+                                  className="rounded border border-rose-500/30 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                                  title="Delete transaction"
+                                  aria-label="Delete transaction"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          {expandedSupplierTransactionId === transactionId && (
+                            <tr className="bg-marine-950/40">
+                              <td colSpan="7" className="px-4 py-3">
+                                <div className="space-y-2">
+                                  {transactionPayments.map((payment) => {
+                                    const amount = Number(payment.amount || 0);
+                                    return (
+                                      <div key={payment._id} className="flex flex-wrap justify-between gap-2 text-xs text-slate-400">
+                                        <span>
+                                          {payment.paymentDate
+                                            ? new Date(payment.paymentDate).toLocaleDateString('en-IN')
+                                            : 'N/A'}
+                                          {' | '}
+                                          {payment.type === 'adjustment'
+                                            ? 'Adjustment'
+                                            : (payment.paymentMethod || 'cash').replace('_', ' ')}
+                                          {payment.notes ? ` | ${payment.notes}` : ''}
+                                        </span>
+                                        <span className={`font-semibold ${amount < 0 ? 'text-rose-300' : 'text-emerald-300'}`}>
+                                          {amount < 0 ? '-Rs. ' : 'Rs. '}
+                                          {Math.abs(amount).toLocaleString('en-IN')}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                    {selectedSupplierTransactions.length === 0 && (
+                      <tr>
+                        <td colSpan="7" className="p-8 text-center text-sm text-slate-500">
+                          No supplier bills from the last 90 days.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {selectedSupplierTransactions.length > supplierLedgerPageSize && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-marine-800 px-4 py-3 text-xs">
+                  <span className="text-slate-400">
+                    Bills: {Math.min((currentSupplierLedgerPage - 1) * supplierLedgerPageSize + 1, selectedSupplierTransactions.length)}
+                    &ndash;{Math.min(currentSupplierLedgerPage * supplierLedgerPageSize, selectedSupplierTransactions.length)}
+                    {' '}of {selectedSupplierTransactions.length}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={currentSupplierLedgerPage <= 1}
+                      onClick={() => setSupplierLedgerPage(currentSupplierLedgerPage - 1)}
+                      className="rounded border border-marine-700 px-3 py-1.5 text-slate-300 hover:bg-marine-800 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-slate-400">Page {currentSupplierLedgerPage} of {supplierLedgerPageCount}</span>
+                    <button
+                      type="button"
+                      disabled={currentSupplierLedgerPage >= supplierLedgerPageCount}
+                      onClick={() => setSupplierLedgerPage(currentSupplierLedgerPage + 1)}
+                      className="rounded border border-marine-700 px-3 py-1.5 text-slate-300 hover:bg-marine-800 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+              {selectedSupplierPayments.length > 0 && (
+                <section className="m-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+                  <div className="mb-3">
+                    <h3 className="text-sm font-bold text-emerald-300">Supplier-level payments</h3>
+                    <p className="mt-1 text-[11px] text-slate-400">These payments reduce the overall supplier balance and are not allocated to individual bills.</p>
+                  </div>
+                  <div className="space-y-2">
+                    {paginatedSupplierPayments.map((payment) => (
+                      <div key={payment.id || payment._id} className="flex flex-wrap justify-between gap-2 border-t border-marine-800/60 pt-2 text-xs">
+                        <span className="text-slate-400">
+                          {payment.paymentDate ? new Date(payment.paymentDate).toLocaleDateString('en-IN') : 'N/A'}
+                          {' | '}
+                          {(payment.paymentMethod || 'cash').replace('_', ' ')}
+                        </span>
+                        <span className="font-semibold text-emerald-300">
+                          Rs. {Number(payment.amount || 0).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {selectedSupplierPayments.length > supplierLedgerPageSize && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-marine-800/60 pt-3 text-xs">
+                      <span className="text-slate-400">
+                        Payments: {Math.min((currentSupplierPaymentLedgerPage - 1) * supplierLedgerPageSize + 1, selectedSupplierPayments.length)}
+                        &ndash;{Math.min(currentSupplierPaymentLedgerPage * supplierLedgerPageSize, selectedSupplierPayments.length)}
+                        {' '}of {selectedSupplierPayments.length}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={currentSupplierPaymentLedgerPage <= 1}
+                          onClick={() => setSupplierPaymentLedgerPage(currentSupplierPaymentLedgerPage - 1)}
+                          className="rounded border border-marine-700 px-3 py-1.5 text-slate-300 hover:bg-marine-800 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Previous
+                        </button>
+                        <span className="text-slate-400">
+                          Page {currentSupplierPaymentLedgerPage} of {supplierPaymentLedgerPageCount}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={currentSupplierPaymentLedgerPage >= supplierPaymentLedgerPageCount}
+                          onClick={() => setSupplierPaymentLedgerPage(currentSupplierPaymentLedgerPage + 1)}
+                          className="rounded border border-marine-700 px-3 py-1.5 text-slate-300 hover:bg-marine-800 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
             </div>
           </section>
         )}
@@ -4529,12 +5465,33 @@ const VendorDashboard = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">Supplier / Factory Name</label>
-                  <input
-                    type="text"
+                  <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">Supplier / Factory Name (Optional)</label>
+                  <select
                     value={purchaseSupplier}
                     onChange={(e) => setPurchaseSupplier(e.target.value)}
-                    placeholder="e.g. Himalayan Springs Plant"
+                    className="w-full bg-marine-950 border border-marine-800 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  >
+                    <option value="">-- Choose a Supplier (Optional) --</option>
+                    {suppliers.map((supplier) => (
+                      <option key={supplier.name} value={supplier.name}>
+                        {supplier.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 uppercase mb-2">Amount Paid (Rs)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max={Number(purchaseTotalAmount) || 0}
+                    step="0.01"
+                    value={purchaseAmountPaid}
+                    onChange={(e) => setPurchaseAmountPaid(e.target.value)}
+                    placeholder="e.g. 1500"
                     className="w-full bg-marine-950 border border-marine-800 rounded-lg p-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -4749,6 +5706,519 @@ const VendorDashboard = () => {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showSupplierManagerModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          onClick={() => setShowSupplierManagerModal(false)}
+        >
+          <div
+            className="glass-panel-glow flex max-h-[calc(100dvh_-_2rem)] w-full max-w-2xl flex-col rounded-2xl border border-sky-500/30 p-5"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-white">Manage Suppliers</h2>
+                <p className="mt-1 text-xs text-slate-400">Add, rename, or remove supplier accounts.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSupplierManagerModal(false)}
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+                aria-label="Close supplier manager"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {error && <div className="mb-4 rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-xs text-rose-300">{error}</div>}
+            <div className="mb-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => handleOpenSupplierNameModal()}
+                className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-500"
+              >
+                <Plus size={16} />
+                Add Supplier
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+              {suppliers.map((supplier) => (
+                <div
+                  key={supplier.name}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-marine-800 bg-marine-950/50 p-3"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-white">{supplier.name}</div>
+                    <div className="mt-1 text-xs text-slate-400">
+                      {supplier.transactionCount} bills · Balance Rs. {supplier.balanceAmount.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSupplierNameModal(supplier.name)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-sky-500/20"
+                      aria-label={`Edit ${supplier.name}`}
+                    >
+                      <Edit size={14} />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSupplier(supplier)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/20"
+                      aria-label={`Remove ${supplier.name}`}
+                    >
+                      <Trash2 size={14} />
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {suppliers.length === 0 && (
+                <div className="rounded-xl border border-dashed border-marine-700 p-8 text-center text-sm text-slate-400">
+                  No suppliers yet. Add a supplier to get started.
+                </div>
+              )}
+            </div>
+            <p className="mt-4 border-t border-marine-800 pt-3 text-[11px] text-slate-500">
+              Removing a supplier also removes its supplier ledger bills and payments. Stock purchases are not affected.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {showSupplierNameModal && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          onClick={() => {
+            setShowSupplierNameModal(false);
+            setSupplierNameEditTarget('');
+          }}
+        >
+          <div
+            className="glass-panel-glow w-full max-w-md rounded-2xl border border-sky-500/30 p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 className="text-xl font-bold text-white">{supplierNameEditTarget ? 'Edit Supplier' : 'Add Supplier'}</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              {supplierNameEditTarget
+                ? 'This updates the supplier name on its bills and payments.'
+                : 'Add a supplier profile without creating a bill or changing stock.'}
+            </p>
+            {error && <div className="mt-4 rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-xs text-rose-300">{error}</div>}
+            <form onSubmit={handleRenameSupplier} className="mt-5 space-y-4">
+              <div>
+                <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Supplier name *</label>
+                <input
+                  required
+                  autoFocus
+                  value={supplierNameInput}
+                  onChange={(event) => setSupplierNameInput(event.target.value)}
+                  maxLength={120}
+                  className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  placeholder="Supplier name"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Phone Number</label>
+                <input
+                  type="tel"
+                  value={supplierPhoneInput}
+                  onChange={(event) => setSupplierPhoneInput(event.target.value)}
+                  maxLength={30}
+                  className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  placeholder="e.g. 9876543210"
+                />
+              </div>
+              <div>
+                <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Address</label>
+                <textarea
+                  rows="2"
+                  value={supplierAddressInput}
+                  onChange={(event) => setSupplierAddressInput(event.target.value)}
+                  maxLength={300}
+                  className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  placeholder="Supplier address"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSupplierNameModal(false);
+                    setSupplierNameEditTarget('');
+                  }}
+                  className="rounded-lg border border-marine-700 bg-marine-card px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-marine-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sky-500"
+                >
+                  {supplierNameEditTarget ? 'Save Changes' : 'Add Supplier'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showSupplierBalancePaymentModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          onClick={() => setShowSupplierBalancePaymentModal(false)}
+        >
+          <div
+            className="glass-panel-glow w-full max-w-xl rounded-2xl border border-emerald-500/30 p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 className="text-xl font-bold text-white">Pay Supplier</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              This payment reduces the supplier’s overall balance and is not assigned to a specific bill.
+            </p>
+            {error && <div className="mt-4 rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-xs text-rose-300">{error}</div>}
+            <form onSubmit={handleRecordSupplierBalancePayment} className="mt-5 space-y-4">
+              <div>
+                <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Supplier *</label>
+                <select
+                  required
+                  value={supplierBalancePaymentSupplierName}
+                  onChange={(event) => setSupplierBalancePaymentSupplierName(event.target.value)}
+                  className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                >
+                  <option value="">Select supplier</option>
+                  {suppliers
+                    .filter((supplier) => supplier.balanceAmount > 0)
+                    .map((supplier) => (
+                      <option key={supplier.name} value={supplier.name}>
+                        {supplier.name} - Rs. {supplier.balanceAmount.toLocaleString('en-IN')} due
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Payment Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={supplierPaymentDate}
+                    onChange={(event) => setSupplierPaymentDate(event.target.value)}
+                    className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Payment Type *</label>
+                  <select
+                    required
+                    value={supplierPaymentMethod}
+                    onChange={(event) => setSupplierPaymentMethod(event.target.value)}
+                    className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="bank_transfer">Bank transfer</option>
+                    <option value="upi">UPI</option>
+                    <option value="cheque">Cheque</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Payment Amount (Rs.) *</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    max={supplierBalancePaymentTarget?.balanceAmount || undefined}
+                    step="0.01"
+                    required
+                    value={supplierPaymentAmount}
+                    onChange={(event) => setSupplierPaymentAmount(event.target.value)}
+                    className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                    placeholder="0.00"
+                  />
+                  {supplierBalancePaymentTarget && (
+                    <p className="mt-1.5 text-xs text-amber-300">
+                      Outstanding balance: Rs. {supplierBalancePaymentTarget.balanceAmount.toLocaleString('en-IN')}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowSupplierBalancePaymentModal(false)}
+                  className="rounded-lg border border-marine-700 bg-marine-card px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-marine-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500"
+                >
+                  Record Payment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showSupplierTransactionModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          onClick={() => {
+            setShowSupplierTransactionModal(false);
+            setSupplierTransactionEditTarget(null);
+          }}
+        >
+          <div
+            className="glass-panel-glow max-h-[calc(100dvh_-_2rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-sky-500/30 p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 className="text-xl font-bold text-white">
+              {supplierTransactionEditTarget ? 'Add Supplier Transaction' : 'New Supplier Transaction'}
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              {supplierTransactionEditTarget
+                ? 'Update bill details. Paid amount changes are recorded as payment-history adjustments.'
+                : 'Record a supplier bill without changing inventory or stock.'}
+            </p>
+            {error && <div className="mt-4 rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-xs text-rose-300">{error}</div>}
+            <form onSubmit={handleCreateSupplierTransaction} className="mt-5 space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Supplier *</label>
+                  <input
+                    required
+                    list="supplier-name-options"
+                    value={supplierTransactionName}
+                    onChange={(event) => setSupplierTransactionName(event.target.value)}
+                    maxLength={120}
+                    className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                    placeholder="Supplier name"
+                  />
+                  <datalist id="supplier-name-options">
+                    {suppliers.map((supplier) => <option key={supplier.name} value={supplier.name} />)}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Invoice / Reference</label>
+                  <input
+                    value={supplierTransactionInvoice}
+                    onChange={(event) => setSupplierTransactionInvoice(event.target.value)}
+                    maxLength={120}
+                    className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                    placeholder="Optional reference"
+                  />
+                </div>
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Transaction Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={supplierTransactionDate}
+                    onChange={(event) => setSupplierTransactionDate(event.target.value)}
+                    className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Total Amount (Rs.) *</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    value={supplierTransactionTotal}
+                    onChange={(event) => setSupplierTransactionTotal(event.target.value)}
+                    className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                    placeholder="0.00"
+                  />
+                </div>
+                {supplierTransactionEditTarget && (
+                  <>
+                    <div>
+                      <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Amount Paid (Rs.)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max={Number(supplierTransactionTotal) || undefined}
+                        step="0.01"
+                        value={supplierTransactionInitialPaid}
+                        onChange={(event) => setSupplierTransactionInitialPaid(event.target.value)}
+                        className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Balance Amount (Rs.)</label>
+                      <input
+                        type="text"
+                        readOnly
+                        value={supplierTransactionTotal
+                          && supplierTransactionInitialPaid !== ''
+                          && Number.isFinite(Number(supplierTransactionTotal))
+                          && Number.isFinite(Number(supplierTransactionInitialPaid))
+                          ? Math.max(
+                              Number(supplierTransactionTotal) - Number(supplierTransactionInitialPaid),
+                              0
+                            ).toLocaleString('en-IN')
+                          : ''}
+                        className="w-full rounded-lg border border-marine-800 bg-marine-950/60 p-2.5 text-sm font-semibold text-amber-300"
+                      />
+                    </div>
+                  </>
+                )}
+                {!supplierTransactionEditTarget && (
+                  <>
+                    <div>
+                      <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Initial Amount Paid (Rs.)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max={Number(supplierTransactionTotal) || undefined}
+                        step="0.01"
+                        value={supplierTransactionInitialPaid}
+                        onChange={(event) => setSupplierTransactionInitialPaid(event.target.value)}
+                        className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Payment Method</label>
+                      <select
+                        value={supplierTransactionPaymentMethod}
+                        onChange={(event) => setSupplierTransactionPaymentMethod(event.target.value)}
+                        className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                      >
+                        <option value="cash">Cash</option>
+                        <option value="bank_transfer">Bank transfer</option>
+                        <option value="upi">UPI</option>
+                        <option value="cheque">Cheque</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+              </div>
+              <div>
+                <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Notes</label>
+                <textarea
+                  value={supplierTransactionNotes}
+                  onChange={(event) => setSupplierTransactionNotes(event.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  placeholder="Optional transaction details"
+                />
+              </div>
+              <div className="flex gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSupplierTransactionModal(false);
+                    setSupplierTransactionEditTarget(null);
+                  }}
+                  className="flex-1 rounded-lg border border-marine-700 py-2.5 text-sm font-semibold text-slate-300 hover:bg-marine-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 rounded-lg bg-sky-600 py-2.5 text-sm font-semibold text-white hover:bg-sky-500"
+                >
+                  {supplierTransactionEditTarget ? 'Update Transaction' : 'Save Transaction'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {selectedSupplierTransaction && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+          onClick={() => setSelectedSupplierTransaction(null)}
+        >
+          <div
+            className="glass-panel-glow w-full max-w-md rounded-2xl border border-emerald-500/30 p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 className="text-xl font-bold text-white">Record Supplier Payment</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              {selectedSupplierTransaction.supplierName}. Remaining balance Rs. {Number(selectedSupplierTransaction.balanceAmount || 0).toLocaleString('en-IN')}
+            </p>
+            {error && <div className="mt-4 rounded-lg border border-rose-500/20 bg-rose-500/10 p-3 text-xs text-rose-300">{error}</div>}
+            <form onSubmit={handleAddSupplierPayment} className="mt-5 space-y-4">
+              <div>
+                <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Payment Amount (Rs.) *</label>
+                <input
+                  type="number"
+                  min="0.01"
+                  max={Number(selectedSupplierTransaction.balanceAmount || 0)}
+                  step="0.01"
+                  required
+                  value={supplierPaymentAmount}
+                  onChange={(event) => setSupplierPaymentAmount(event.target.value)}
+                  className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  placeholder="0.00"
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Payment Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={supplierPaymentDate}
+                    onChange={(event) => setSupplierPaymentDate(event.target.value)}
+                    className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Payment Method</label>
+                  <select
+                    value={supplierPaymentMethod}
+                    onChange={(event) => setSupplierPaymentMethod(event.target.value)}
+                    className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="bank_transfer">Bank transfer</option>
+                    <option value="upi">UPI</option>
+                    <option value="cheque">Cheque</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="mb-2 block text-xs font-semibold uppercase text-slate-400">Notes</label>
+                <textarea
+                  value={supplierPaymentNotes}
+                  onChange={(event) => setSupplierPaymentNotes(event.target.value)}
+                  maxLength={500}
+                  rows={2}
+                  className="w-full rounded-lg border border-marine-800 bg-marine-950 p-2.5 text-sm text-white"
+                  placeholder="Optional payment notes"
+                />
+              </div>
+              <div className="flex gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSupplierTransaction(null)}
+                  className="flex-1 rounded-lg border border-marine-700 py-2.5 text-sm font-semibold text-slate-300 hover:bg-marine-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500"
+                >
+                  Save Payment
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

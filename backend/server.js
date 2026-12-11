@@ -45,6 +45,7 @@ app.use('/api/v1/customer', require('./routes/customer'));
 app.use('/api/v1/orders', require('./routes/orders'));
 app.use('/api/v1/payment', require('./routes/payment'));
 app.use('/api/v1/purchases', require('./routes/purchases'));
+app.use('/api/v1/vendor/supplier-transactions', require('./routes/supplierTransactions'));
 
 // Health check endpoints
 app.get('/', (req, res) => {

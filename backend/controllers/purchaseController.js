@@ -13,6 +13,7 @@ exports.createPurchase = async (req, res) => {
       quantity,
       unitCost,
       totalAmount,
+      amountPaid,
       supplierName,
       invoiceNumber,
       purchaseDate,
@@ -39,6 +40,10 @@ exports.createPurchase = async (req, res) => {
     const calculatedTotal = Number(totalAmount) > 0
       ? Number(totalAmount)
       : calculatedUnitCost * qty;
+    const calculatedPaid = Math.min(
+      Math.max(Number(amountPaid) || 0, 0),
+      calculatedTotal
+    );
 
     session = await mongoose.startSession();
     let purchase;
@@ -52,6 +57,7 @@ exports.createPurchase = async (req, res) => {
         quantity: qty,
         unitCost: calculatedUnitCost,
         totalAmount: calculatedTotal,
+        amountPaid: calculatedPaid,
         supplierName: (supplierName || '').trim(),
         invoiceNumber: (invoiceNumber || '').trim(),
         purchaseDate: purchaseDate ? new Date(purchaseDate) : new Date(),

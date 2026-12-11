@@ -8,6 +8,7 @@ A production-ready, full-stack water delivery and distribution ERP platform buil
 
 ### 1. Vendor / Distributor ERP Portal (`/vendor`)
 * **Inventory & Product Catalog:** Real-time stock tracking for 20L water jars, dispenser taps, and bottled water cases with low-stock and out-of-stock indicators.
+* **Supplier Transactions:** Manage standalone supplier profiles and track supplier bills and overall supplier-balance payments independently from inventory and stock. Supplier-level payments are recorded separately and are not allocated to individual bills. Supplier ledgers show paginated activity from the last 90 days while retaining all-time balance totals.
 * **Customer Management & Digital Khata:** Track customer addresses, current bottle deposits/outstanding empties, and ledger balance.
 * **Delivery Scheduling & Dispatch:** Order assignment to delivery agents, delivery slot filters (Morning, Afternoon, Evening), and one-click fulfillment.
 * **Cash & Jar Shift Settlements:** Reconcile cash collections and returned empty jars handed over by delivery agents at the end of every shift.
